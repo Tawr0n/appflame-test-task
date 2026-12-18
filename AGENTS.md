@@ -3,6 +3,18 @@
 Test task for Appflame: a small backend service with a REST API.
 See `TASK.md` for the full brief.
 
+## Commit convention
+
+[Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/):
+
+- Subject: `type(scope?): subject`, where type is one of `feat`, `fix`,
+  `docs`, `test`, `refactor`, `chore`, `build`, `ci`.
+- English, imperative mood, no trailing period, at most 72 characters.
+- The body explains *why*, not what.
+- One logical change per commit.
+- Commits made with AI help end with a `Co-Authored-By: Claude …` trailer.
+- History before this rule is left as-is; never rewrite it.
+
 ## Agent skills
 
 ### Issue tracker
