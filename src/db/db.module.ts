@@ -1,6 +1,7 @@
 import {
   Global,
   Inject,
+  Logger,
   Module,
   type OnApplicationShutdown,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ export type Database = NodePgDatabase<typeof schema>;
 /** DI token for the Drizzle client. */
 export const DB = Symbol('DB');
 const PG_POOL = Symbol('PG_POOL');
+const logger = new Logger('Database');
 
 @Global()
 @Module({
@@ -21,11 +23,19 @@ const PG_POOL = Symbol('PG_POOL');
     {
       provide: PG_POOL,
       inject: [ENV],
-      useFactory: (env: Env): Pool =>
-        new Pool({
+      useFactory: (env: Env): Pool => {
+        const pool = new Pool({
           connectionString: env.DATABASE_URL,
           max: env.DB_POOL_MAX,
-        }),
+        });
+        // An idle connection the server drops (restart, failover) emits
+        // 'error' on the pool; without a listener Node kills the process.
+        // The pool discards that connection and opens a new one on demand.
+        pool.on('error', (error) => {
+          logger.warn(`Idle database connection lost: ${error.message}`);
+        });
+        return pool;
+      },
     },
     {
       provide: DB,

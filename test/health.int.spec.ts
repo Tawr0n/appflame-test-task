@@ -1,5 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setTimeout } from 'node:timers/promises';
+import { Client } from 'pg';
+import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { HealthService } from '../src/health/health.service.js';
 import { createTestApp } from './support/app.js';
 
@@ -35,5 +37,23 @@ describe('health checks', () => {
     const response = await app.inject({ method: 'GET', url: '/health/ready' });
 
     expect(response.statusCode).toBe(503);
+  });
+
+  it('stays up when the database drops its connections', async () => {
+    // Leaves an idle connection in the pool.
+    await app.inject({ method: 'GET', url: '/health/ready' });
+
+    // What a database restart or failover does to every open connection.
+    const admin = new Client({ connectionString: inject('databaseUrl') });
+    await admin.connect();
+    await admin.query(
+      'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database()',
+    );
+    await admin.end();
+    await setTimeout(100);
+
+    const response = await app.inject({ method: 'GET', url: '/health/ready' });
+
+    expect(response.statusCode).toBe(200);
   });
 });
