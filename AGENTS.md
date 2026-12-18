@@ -10,7 +10,7 @@ See `TASK.md` for the full brief.
 - Subject: `type(scope?): subject`, where type is one of `feat`, `fix`,
   `docs`, `test`, `refactor`, `chore`, `build`, `ci`.
 - English, imperative mood, no trailing period, at most 72 characters.
-- The body explains *why*, not what.
+- The body explains _why_, not what.
 - One logical change per commit.
 - Commits made with AI help end with a `Co-Authored-By: Claude …` trailer.
 - History before this rule is left as-is; never rewrite it.

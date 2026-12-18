@@ -10,7 +10,7 @@ The service checks in this order:
 
 ## Considered Options
 
-- **`version` column (optimistic locking)**: catches concurrent changes to any field and can back `ETag`/`If-Match`. Unneeded while Order Items are immutable and only the status changes. It is a candidate for *Decide on scope extensions*.
+- **`version` column (optimistic locking)**: catches concurrent changes to any field and can back `ETag`/`If-Match`. Unneeded while Order Items are immutable and only the status changes. It is a candidate for _Decide on scope extensions_.
 - **`SELECT … FOR UPDATE` in a transaction**: holds a row lock and a pooled connection while code decides, and scales worse under load.
 - **`SERIALIZABLE` isolation with retries**: the strongest guarantee, but it needs retry logic and goes far beyond the problem.
 
