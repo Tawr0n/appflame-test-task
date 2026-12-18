@@ -22,12 +22,13 @@ See `TASK.md` for the full brief.
 `ARCHITECTURE.md` (Ukrainian) is the source; `ARCHITECTURE.en.md` and
 `ARCHITECTURE.es.md` are its translations. A change to `ARCHITECTURE.md`
 updates both translations in the same PR, with the same section order.
+Run `scripts/check-architecture.sh` after changing any of them.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues (Tawr0n/appflame-test-task) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked in GitHub Issues (Tawr0n/appflame-test-task). Before any `gh issue` command, read `docs/agents/issue-tracker.md`: plain `gh issue view` prints nothing off a TTY.
 
 ### Triage labels
 
