@@ -11,7 +11,10 @@ See `TASK.md` for the full brief.
   `docs`, `test`, `refactor`, `chore`, `build`, `ci`.
 - English, imperative mood, no trailing period, at most 72 characters.
 - The body explains *why*, not what.
-- One logical change per commit.
+- One commit per pull request by default. Split only when a part must be
+  reverted on its own.
+- PRs are squash-merged, so the PR title becomes the commit subject on
+  `main` and follows the same subject format.
 - Commits made with AI help end with a `Co-Authored-By: Claude …` trailer.
 - History before this rule is left as-is; never rewrite it.
 - Every change reaches `main` through a pull request, docs and ADRs
