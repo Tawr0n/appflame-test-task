@@ -8,7 +8,7 @@ See `TASK.md` for the full brief.
 [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/):
 
 - Subject: `type(scope?): subject`, where type is one of `feat`, `fix`,
-  `docs`, `test`, `refactor`, `chore`, `build`, `ci`.
+  `docs`, `style`, `test`, `refactor`, `chore`, `build`, `ci`.
 - English, imperative mood, no trailing period, at most 72 characters.
 - The body explains _why_, not what.
 - One logical change per commit.
