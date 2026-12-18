@@ -17,6 +17,12 @@ See `TASK.md` for the full brief.
 - Every change reaches `main` through a pull request, docs and ADRs
   included.
 
+## Architecture note
+
+`ARCHITECTURE.md` (Ukrainian) is the source; `ARCHITECTURE.en.md` and
+`ARCHITECTURE.es.md` are its translations. A change to `ARCHITECTURE.md`
+updates both translations in the same PR, with the same section order.
+
 ## Agent skills
 
 ### Issue tracker
