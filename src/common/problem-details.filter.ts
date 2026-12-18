@@ -14,10 +14,12 @@ import {
 } from './problem-details.js';
 
 const INTERNAL_ERROR_DETAIL = 'An unexpected error occurred.';
+// `getStatus()` returns a plain number, so compare against a number.
+const INTERNAL_SERVER_ERROR: number = HttpStatus.INTERNAL_SERVER_ERROR;
 
 /**
  * Turns every error, Nest's and our own, into RFC 9457 Problem Details.
- * Unhandled errors become a `500` without a stack trace; the stack is logged.
+ * Internal errors become a `500` without a stack trace; the stack is logged.
  */
 @Catch()
 export class ProblemDetailsFilter implements ExceptionFilter {
@@ -28,12 +30,15 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const request = http.getRequest<FastifyRequest>();
     const reply = http.getResponse<FastifyReply>();
 
-    const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+    const isHttpException = exception instanceof HttpException;
+    const status = isHttpException
+      ? exception.getStatus()
+      : INTERNAL_SERVER_ERROR;
+    const isInternalError = status === INTERNAL_SERVER_ERROR;
 
-    if (status >= 500) {
+    // A deliberate HttpException such as readiness's 503 is expected and
+    // already logged where it is thrown; only internal errors need a stack.
+    if (isInternalError) {
       this.logger.error(
         exception instanceof Error ? exception.stack : String(exception),
       );
@@ -46,7 +51,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       // A deliberate HttpException carries a message meant for the client;
       // anything else may leak internals.
       detail:
-        exception instanceof HttpException && status !== 500
+        isHttpException && !isInternalError
           ? exception.message
           : INTERNAL_ERROR_DETAIL,
       instance: request.url,

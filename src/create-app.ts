@@ -35,7 +35,7 @@ export async function createApp(
 
   // Routes are `/api/v1/...`. The health controller is version-neutral and
   // excluded from the prefix, so it stays at `/health/*`.
-  app.setGlobalPrefix('api', { exclude: ['health/live', 'health/ready'] });
+  app.setGlobalPrefix('api', { exclude: ['health/*path'] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.enableShutdownHooks();
 

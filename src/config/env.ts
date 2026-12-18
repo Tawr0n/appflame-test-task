@@ -9,6 +9,7 @@ const LogLevel = {
   Trace: 'trace',
   Silent: 'silent',
 } as const;
+type LogLevel = (typeof LogLevel)[keyof typeof LogLevel];
 
 export const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
