@@ -14,6 +14,8 @@ See `TASK.md` for the full brief.
 - One logical change per commit.
 - Commits made with AI help end with a `Co-Authored-By: Claude …` trailer.
 - History before this rule is left as-is; never rewrite it.
+- Every change reaches `main` through a pull request, docs and ADRs
+  included.
 
 ## Agent skills
 
