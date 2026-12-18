@@ -19,22 +19,22 @@ flowchart LR
 ## Scaling
 
 - Instances are stateless and take their config from env, so the service scales with horizontal replicas behind nginx.
-- Postgres is the bottleneck: pool size × replicas ≤ `max_connections`, then PgBouncer → read replicas → time partitioning of `orders`, in that order ([ADR 0003](docs/adr/0003-postgres-with-drizzle.md)).
+- Postgres is the bottleneck: pool size × replicas ≤ `max_connections`, then PgBouncer → read replicas ([ADR 0003](docs/adr/0003-postgres-with-drizzle.md)) → time partitioning of `orders`, in that order.
 - Keyset pagination over an index keeps response time flat even on deep pages.
 - Safe rollout: readiness flips to `503` before requests drain, migrations run as a separate job before the rollout, and in Kubernetes the process runs under `tini`/init.
-- *Described only:* metrics (RED, p95 latency, pool saturation) and rate limiting at nginx.
+- *Described only (designed, not built):* metrics (RED, p95 latency, pool saturation) and rate limiting at nginx.
 
 ## PHP monolith
 
 - nginx routes `/api/v1/orders*` and `/api/v1/products` to the service, and everything else to the monolith.
-- Auth: the browser holds only the monolith's session cookie. Through `auth_request`, nginx gets a short ES256 JWT from the monolith and caches it for 60 s, so a logout reaches the service within a minute. CSRF is handled by the required `X-Requested-With: fetch` header, checked at the edge. Details are in [ADR 0008](docs/adr/0008-service-verifies-asymmetric-jwt-from-the-edge.md).
+- Auth: the browser holds only the monolith's session cookie. Through `auth_request`, nginx gets a short ES256 JWT ([ADR 0008](docs/adr/0008-service-verifies-asymmetric-jwt-from-the-edge.md)) from the monolith and caches it for 60 s, so a logout reaches the service within a minute. CSRF is handled by the required `X-Requested-With: fetch` header, checked at the edge.
 - There are no shared tables. *Described only:* the monolith learns about changes through outbox → broker, or through CDC if the PHP code can't change.
 - If Orders already live in PHP, the move goes: nginx route → data sync → remove the legacy path.
 
 ## React SPA
 
-- Same origin, so no CORS is needed; the JWT never reaches the browser, and the required header handles CSRF.
-- A typed client is generated from the committed `openapi.json` (OpenAPI 3.0), which CI checks for drift ([ADR 0007](docs/adr/0007-zod-with-nest-standard-schema-validation.md)). For example, `openapi-typescript` + `openapi-fetch`; none of this is built.
+- Same origin, so no CORS is needed; the JWT never reaches the browser; for CSRF, see "PHP monolith".
+- A typed client is generated from the committed `openapi.json` (OpenAPI 3.0, [ADR 0007](docs/adr/0007-zod-with-nest-standard-schema-validation.md)), which CI checks for drift. For example, `openapi-typescript` + `openapi-fetch`; none of this is built.
 - RFC 9457 `422` with JSON Pointers maps onto form fields, and the cursor maps onto an infinite list (e.g. TanStack Query `useInfiniteQuery`).
 - Versioning: `/v1` in the path, and additive changes do not bump it.
 - *Described only, the first extension:* an idempotency key per "place order" submit.
