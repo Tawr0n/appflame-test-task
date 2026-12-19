@@ -18,7 +18,9 @@
     "format:check": "prettier --check .",
     "db:migrate": "node --env-file-if-exists=.env dist/db/migrate.js",
     "db:seed": "node --env-file-if-exists=.env dist/db/seed.js",
-    "db:setup": "node --env-file-if-exists=.env dist/db/setup.js"
+    "db:setup": "node --env-file-if-exists=.env dist/db/setup.js",
+    "keys:dev": "node --env-file-if-exists=.env scripts/dev-keys.mjs keys",
+    "token:dev": "node --env-file-if-exists=.env scripts/dev-keys.mjs token"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.3",
