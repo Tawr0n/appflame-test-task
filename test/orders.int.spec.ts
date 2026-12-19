@@ -11,7 +11,12 @@ import {
 } from 'vitest';
 import { Role } from '../src/auth/role.js';
 import { createTestApp } from './support/app.js';
-import { getOrder, placeOrder, truncateOrders } from './support/orders.js';
+import {
+  actOnOrder,
+  getOrder,
+  placeOrder,
+  truncateOrders,
+} from './support/orders.js';
 import { bearer, tokenFor } from './support/tokens.js';
 
 const UUID_V7 =
@@ -370,6 +375,254 @@ describe('Orders', () => {
       });
     });
   });
+
+  describe('moving an Order through its lifecycle', () => {
+    type Action = 'pay' | 'ship' | 'deliver' | 'cancel';
+    type Status = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled';
+
+    /** The Staff actions that bring a new Order to each status. */
+    const PATH_TO: Record<Status, Action[]> = {
+      pending: [],
+      paid: ['pay'],
+      shipped: ['pay', 'ship'],
+      delivered: ['pay', 'ship', 'deliver'],
+      cancelled: ['cancel'],
+    };
+
+    /** Places an Order as `customer` and has Staff move it to `status`. */
+    async function orderIn(status: Status): Promise<{ id: string }> {
+      let order = await placedOrder();
+      for (const action of PATH_TO[status]) {
+        const response = await actOnOrder(app, staff, order.id, action);
+        expect(response.statusCode).toBe(200);
+        order = response.json();
+      }
+      return order;
+    }
+
+    it('lets Staff pay a Pending Order', async () => {
+      const placed = await placedOrder();
+
+      const response = await actOnOrder(app, staff, placed.id, 'pay');
+
+      expect(response.statusCode).toBe(200);
+      const order = response.json<{ paidAt: string }>();
+      expect(order.paidAt).toMatch(ISO_UTC);
+      expect(order).toEqual({
+        ...placed,
+        status: 'paid',
+        paidAt: order.paidAt,
+        updatedAt: order.paidAt,
+      });
+    });
+
+    it('lets Staff ship a Paid Order', async () => {
+      const paid = await orderIn('paid');
+
+      const response = await actOnOrder(app, staff, paid.id, 'ship');
+
+      expect(response.statusCode).toBe(200);
+      const order = response.json<{ shippedAt: string }>();
+      expect(order.shippedAt).toMatch(ISO_UTC);
+      expect(order).toEqual({
+        ...paid,
+        status: 'shipped',
+        shippedAt: order.shippedAt,
+        updatedAt: order.shippedAt,
+      });
+    });
+
+    it('lets Staff deliver a Shipped Order', async () => {
+      const shipped = await orderIn('shipped');
+
+      const response = await actOnOrder(app, staff, shipped.id, 'deliver');
+
+      expect(response.statusCode).toBe(200);
+      const order = response.json<{ deliveredAt: string }>();
+      expect(order.deliveredAt).toMatch(ISO_UTC);
+      expect(order).toEqual({
+        ...shipped,
+        status: 'delivered',
+        deliveredAt: order.deliveredAt,
+        updatedAt: order.deliveredAt,
+      });
+    });
+
+    it.each([
+      ['a Customer', 'their own Pending', 'pending', 'customer'],
+      ['Staff', 'a Pending', 'pending', 'staff'],
+      ['Staff', 'a Paid', 'paid', 'staff'],
+    ] as const)(
+      'lets %s cancel %s Order, recording who cancelled',
+      async (_who, _what, status, role) => {
+        const before = await orderIn(status);
+        const caller = role === 'customer' ? customer : staff;
+
+        const response = await actOnOrder(app, caller, before.id, 'cancel');
+
+        expect(response.statusCode).toBe(200);
+        const order = response.json<{ cancelledAt: string }>();
+        expect(order.cancelledAt).toMatch(ISO_UTC);
+        expect(order).toEqual({
+          ...before,
+          status: 'cancelled',
+          cancelledAt: order.cancelledAt,
+          cancelledBy: role,
+          updatedAt: order.cancelledAt,
+        });
+      },
+    );
+
+    it('keeps the Order readable in its new status', async () => {
+      const placed = await placedOrder();
+      const paid = await actOnOrder(app, staff, placed.id, 'pay');
+
+      const response = await getOrder(app, customer, placed.id);
+
+      expect(response.json()).toEqual(paid.json());
+    });
+
+    it.each([
+      ['pay', 'paid'],
+      ['pay', 'shipped'],
+      ['ship', 'pending'],
+      ['ship', 'shipped'],
+      ['deliver', 'pending'],
+      ['deliver', 'paid'],
+      ['cancel', 'shipped'],
+      // Delivered and Cancelled are final.
+      ['pay', 'delivered'],
+      ['ship', 'delivered'],
+      ['deliver', 'delivered'],
+      ['cancel', 'delivered'],
+      ['pay', 'cancelled'],
+      ['ship', 'cancelled'],
+      ['deliver', 'cancelled'],
+      ['cancel', 'cancelled'],
+    ] as const)(
+      'answers 409 to %s on a %s Order, leaving it unchanged',
+      async (action, status) => {
+        const before = await orderIn(status);
+
+        const response = await actOnOrder(app, staff, before.id, action);
+
+        expect(response.statusCode).toBe(409);
+        expect(response.headers['content-type']).toMatch(
+          /^application\/problem\+json/,
+        );
+        expect(response.json()).toMatchObject({
+          type: 'https://orders.example/problems/conflict',
+          status: 409,
+          instance: `/api/v1/orders/${before.id}/${action}`,
+        });
+        expect((await getOrder(app, staff, before.id)).json()).toEqual(before);
+      },
+    );
+
+    it.each([
+      ['pay', 'pending'],
+      ['ship', 'paid'],
+      ['deliver', 'shipped'],
+      ['cancel', 'paid'],
+    ] as const)(
+      'answers 403 when a Customer tries to %s their own %s Order',
+      async (action, status) => {
+        const before = await orderIn(status);
+
+        const response = await actOnOrder(app, customer, before.id, action);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toMatchObject({
+          type: 'https://orders.example/problems/forbidden',
+          status: 403,
+        });
+        expect((await getOrder(app, staff, before.id)).json()).toEqual(before);
+      },
+    );
+
+    it.each([
+      ['pay', 'pending'],
+      ['ship', 'paid'],
+      ['deliver', 'shipped'],
+      ['cancel', 'pending'],
+    ] as const)(
+      "answers 404 when a Customer tries to %s another Customer's %s Order",
+      async (action, status) => {
+        const before = await orderIn(status);
+
+        const response = await actOnOrder(
+          app,
+          otherCustomer,
+          before.id,
+          action,
+        );
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toMatchObject({
+          type: 'https://orders.example/problems/not-found',
+          status: 404,
+        });
+        expect((await getOrder(app, staff, before.id)).json()).toEqual(before);
+      },
+    );
+
+    it.each(['pay', 'ship', 'deliver', 'cancel'] as const)(
+      'answers 404 to %s on an Order that does not exist',
+      async (action) => {
+        const response = await actOnOrder(
+          app,
+          staff,
+          '019b3a4e-0000-7000-8000-000000000000',
+          action,
+        );
+
+        expect(response.statusCode).toBe(404);
+      },
+    );
+
+    it('lets exactly one of two concurrent transitions win', async () => {
+      const { id } = await placedOrder();
+      // Holding the row lock makes both requests read the Order as Pending
+      // and then queue their conditional UPDATEs behind the lock, so the
+      // loser is decided by `WHERE status = 'pending'`, not by the table.
+      const blocker = new Client({ connectionString: inject('databaseUrl') });
+      await blocker.connect();
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query(
+          'UPDATE orders SET updated_at = updated_at WHERE id = $1',
+          [id],
+        );
+
+        const racing = Promise.all([
+          actOnOrder(app, customer, id, 'cancel'),
+          actOnOrder(app, staff, id, 'cancel'),
+        ]);
+        await waitForLockWaiters(blocker, 2);
+        await blocker.query('ROLLBACK');
+        const responses = await racing;
+
+        expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+        const winner = responses.find((r) => r.statusCode === 200);
+        const loser = responses.find((r) => r.statusCode === 409);
+        expect(loser?.json()).toMatchObject({
+          type: 'https://orders.example/problems/conflict',
+        });
+        expect((await getOrder(app, staff, id)).json()).toEqual(winner?.json());
+      } finally {
+        await blocker.end();
+      }
+    });
+
+    it('answers 400 naming the parameter when the id is not a UUID', async () => {
+      const response = await actOnOrder(app, staff, 'not-a-uuid', 'pay');
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        errors: [{ parameter: 'id', detail: 'Invalid UUID' }],
+      });
+    });
+  });
 });
 
 describe('Order storage', () => {
@@ -413,3 +666,28 @@ describe('Order storage', () => {
     }
   });
 });
+
+/**
+ * Waits until `count` other sessions are blocked on a lock, such as the
+ * row lock `client` holds. Fails after 5 s.
+ */
+async function waitForLockWaiters(client: Client, count: number) {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    // Inside a transaction, statistics views keep their first snapshot.
+    await client.query('SELECT pg_stat_clear_snapshot()');
+    const { rows } = await client.query<{ waiting: number }>(
+      `SELECT count(*)::int AS waiting FROM pg_stat_activity
+       WHERE datname = current_database()
+         AND wait_event_type = 'Lock'
+         AND pid <> pg_backend_pid()`,
+    );
+    if ((rows[0]?.waiting ?? 0) >= count) {
+      return;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out waiting for ${String(count)} lock waiters`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}

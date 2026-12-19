@@ -1,9 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { Role } from '../auth/role.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { type Money, toMoney } from '../common/money.js';
+import { CancelledBy } from './domain/order-status.js';
 import { itemTotal, orderTotal } from './domain/totals.js';
+import { decideTransition, OrderAction } from './domain/transitions.js';
 import type { Order, PlaceOrderBody } from './orders.schemas.js';
 import {
   type NewOrderItem,
@@ -68,6 +75,51 @@ export class OrdersService {
    * `404`, as if it did not exist, so ids of others cannot be probed.
    */
   async get(caller: AuthUser, id: string): Promise<Order> {
+    return toOrder(await this.findVisible(caller, id));
+  }
+
+  /**
+   * Applies `action` to an Order, in the order ADR 0004 sets: load it
+   * (`404`), ask the transition table (`409` / `403`), then change the
+   * status only if it is still the one read (`409` if not).
+   */
+  async act(caller: AuthUser, id: string, action: OrderAction): Promise<Order> {
+    const row = await this.findVisible(caller, id);
+
+    const decision = decideTransition(row.status, action, caller.role);
+    if (decision.outcome === 'not-allowed') {
+      throw new ConflictException(
+        `An Order that is ${row.status} cannot ${action}.`,
+      );
+    }
+    if (decision.outcome === 'forbidden') {
+      throw new ForbiddenException(
+        `Your role does not allow ${action} on a ${row.status} Order.`,
+      );
+    }
+
+    const updated = await this.orders.changeStatus(id, {
+      from: row.status,
+      to: decision.to,
+      ...(action === OrderAction.Cancel && {
+        cancelledBy: CANCELLED_BY[caller.role],
+      }),
+    });
+    if (updated === undefined) {
+      throw new ConflictException(
+        `The Order changed status while ${action} was in progress.`,
+      );
+    }
+    // Order Items are immutable once placed, so those read above are current.
+    return toOrder({ ...updated, items: row.items });
+  }
+
+  /**
+   * One Order the caller may see. A Customer sees only their own: another
+   * Customer's Order is `404`, as if it did not exist, so ids of others
+   * cannot be probed.
+   */
+  private async findVisible(caller: AuthUser, id: string): Promise<OrderRow> {
     const row = await this.orders.findById(id);
     if (
       row === undefined ||
@@ -75,9 +127,15 @@ export class OrdersService {
     ) {
       throw new NotFoundException(`Order ${id} was not found.`);
     }
-    return toOrder(row);
+    return row;
   }
 }
+
+/** Who cancelled, from the caller's role. */
+const CANCELLED_BY = {
+  [Role.Customer]: CancelledBy.Customer,
+  [Role.Staff]: CancelledBy.Staff,
+} as const satisfies Record<Role, CancelledBy>;
 
 /** The total of a stored Order Item, from its unit price snapshot. */
 function itemTotalOf(

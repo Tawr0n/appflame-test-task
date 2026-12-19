@@ -39,3 +39,17 @@ export async function truncateOrders(): Promise<void> {
     await client.end();
   }
 }
+
+/** `POST /api/v1/orders/{id}/{action}`, with no body. */
+export function actOnOrder(
+  app: NestFastifyApplication,
+  authorization: string,
+  id: string,
+  action: 'pay' | 'ship' | 'deliver' | 'cancel',
+) {
+  return app.inject({
+    method: 'POST',
+    url: `/api/v1/orders/${id}/${action}`,
+    headers: { authorization },
+  });
+}
