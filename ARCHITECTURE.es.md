@@ -36,7 +36,7 @@ flowchart LR
 - Mismo origin, así que no hace falta CORS; el JWT nunca llega al navegador; sobre el CSRF, véase «Monolito PHP».
 - Un cliente tipado se genera a partir del `openapi.json` (OpenAPI 3.0, [ADR 0007](docs/adr/0007-zod-with-nest-standard-schema-validation.md)) versionado en el repositorio, cuyo drift comprueba la CI. Por ejemplo, `openapi-typescript` + `openapi-fetch`; nada de esto está construido.
 - Un `422` RFC 9457 con JSON Pointers se corresponde con los campos del formulario, y el cursor con una lista infinita (por ejemplo, TanStack Query `useInfiniteQuery`).
-- Versionado: `/v1` en la ruta, y los additive changes no lo incrementan.
+- Versionado: `/v1` en la ruta, y los additive changes no lo incrementan. Por eso los objetos de respuesta en `openapi.json` son abiertos ([ADR 0009](docs/adr/0009-open-response-objects-closed-request-bodies.md)), y el cliente ignora los campos que no conoce.
 - _Solo descrito, la primera extensión:_ una idempotency key por cada envío de «place order».
 
 ## Herramientas de AI

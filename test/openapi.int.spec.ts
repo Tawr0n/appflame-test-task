@@ -61,6 +61,25 @@ describe('OpenAPI document', () => {
       required: ['type', 'title', 'status', 'detail', 'instance'],
     });
   });
+
+  it('leaves response objects open, so additive changes do not break clients', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/openapi.json',
+    });
+    const document = response.json<OpenApiDocument>();
+
+    const responses = Object.values(document.paths).flatMap((pathItem) =>
+      Object.values(pathItem ?? {}).map((operation) => operation?.responses),
+    );
+
+    expect(JSON.stringify(responses)).not.toContain(
+      '"additionalProperties":false',
+    );
+    expect(JSON.stringify(document.components.schemas)).not.toContain(
+      '"additionalProperties":false',
+    );
+  });
 });
 
 describe('OpenAPI document for Orders', () => {

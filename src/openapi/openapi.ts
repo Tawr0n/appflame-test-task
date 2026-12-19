@@ -12,6 +12,13 @@ import { PROBLEM_SCHEMAS, problemSchemaRef } from './problem-responses.js';
 
 const BEARER = 'bearer';
 
+/** `@nestjs/swagger` does not export this type, so it is derived. */
+type StandardSchemaConverter = NonNullable<
+  NonNullable<
+    Parameters<typeof SwaggerModule.createDocument>[2]
+  >['standardSchemaConverter']
+>;
+
 /** Every operation an OpenAPI 3.0 path item can hold. */
 const HTTP_METHODS = [
   'get',
@@ -42,7 +49,9 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
     // Deny by default, as the global AuthGuard does.
     .addSecurityRequirements(BEARER)
     .build();
-  const document = SwaggerModule.createDocument(app, config);
+  const document = SwaggerModule.createDocument(app, config, {
+    standardSchemaConverter: openResponseObjects,
+  });
   registerProblemSchemas(document);
   documentUnauthorized(document);
   return document;
@@ -55,10 +64,47 @@ function registerProblemSchemas(document: OpenAPIObject): void {
   for (const [name, schema] of Object.entries(PROBLEM_SCHEMAS)) {
     // Zod's JSON Schema type is wider than the OpenAPI one, but the
     // `openapi-3.0` target emits only what a 3.0 Schema Object allows.
-    schemas[name] = z.toJSONSchema(schema, {
-      target: 'openapi-3.0',
-    }) as SchemaObject;
+    schemas[name] = toOpenResponseSchema(schema) as SchemaObject;
   }
+}
+
+/**
+ * Converts response schemas with every plain `z.object` left open, so an
+ * additive change (a new field) breaks no client that validates against the
+ * document (ADR 0009). Zod's `output` mode would close each one with
+ * `additionalProperties: false`. `z.strictObject` stays closed and
+ * `z.looseObject` keeps its `{}`. Request schemas (`input`) keep the default
+ * conversion: request bodies are `z.strictObject` and stay closed.
+ */
+export const openResponseObjects: StandardSchemaConverter = (
+  schema,
+  { schemaType },
+) => {
+  if (schemaType !== 'output' || !(schema instanceof z.ZodType)) {
+    return undefined;
+  }
+  const { definitions, ...converted } = toOpenResponseSchema(schema);
+  // Swagger moves shared schemas into `components` and rewrites their refs.
+  return { schema: converted, components: definitions ?? undefined };
+};
+
+/**
+ * A response schema in the OpenAPI 3.0 dialect, with every plain `z.object`
+ * open. Also used for the Problem Details schemas, which are registered by
+ * hand rather than through `openResponseObjects`.
+ */
+function toOpenResponseSchema(schema: z.ZodType) {
+  return z.toJSONSchema(schema, {
+    target: 'openapi-3.0',
+    io: 'output',
+    override: ({ zodSchema, jsonSchema }) => {
+      const def = zodSchema._zod.def;
+      // A plain `z.object` has no catchall; strict and loose ones do.
+      if (def.type === 'object' && def.catchall === undefined) {
+        delete jsonSchema.additionalProperties;
+      }
+    },
+  });
 }
 
 /**
