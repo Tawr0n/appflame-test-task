@@ -22,7 +22,7 @@ describe('Orders', () => {
     staff = bearer(await tokenFor({ sub: 's-1', role: Role.Staff }));
   });
 
-  /** Places a one-item Order as `customer` and returns its body. */
+  /** Places an Order with one Order Item as `customer`; returns its body. */
   async function placedOrder(): Promise<{ id: string }> {
     const response = await placeOrder(app, customer, {
       items: [{ productId: 'p-cappuccino', quantity: 1 }],

@@ -83,12 +83,12 @@ export const orders = pgTable(
     // A Customer's own Orders, newest first.
     index('orders_customer_id_created_at_idx').on(
       table.customerId,
-      table.createdAt.desc(),
+      table.createdAt.desc().nullsFirst(),
     ),
     // Staff's queue by status.
     index('orders_status_created_at_idx').on(
       table.status,
-      table.createdAt.desc(),
+      table.createdAt.desc().nullsFirst(),
     ),
   ],
 );
