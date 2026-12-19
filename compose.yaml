@@ -4,9 +4,10 @@
 # Ports and Postgres credentials come from `.env` (see .env.example), so
 # each git worktree can pick its own ports.
 
+# No fixed `image:` name: Compose tags the image per project, so git
+# worktrees never replace each other's image.
 x-app-image: &app-image
   build: .
-  image: appflame-orders:dev
 
 x-auth-env: &auth-env
   AUTH_JWKS_FILE: /app/keys/jwks.json
