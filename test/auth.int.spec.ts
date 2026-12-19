@@ -113,6 +113,11 @@ const BAD_CREDENTIALS: [string, () => Promise<string>][] = [
       `Bearer ${await tokenFor({ sub: 'u-customer', role: 'admin' })}`,
   ],
   [
+    'a token issued in the future',
+    async () =>
+      `Bearer ${await tokenFor(customer, { issuedAt: now() + 365 * 24 * 60 * 60 })}`,
+  ],
+  [
     'a token that lives longer than 5 minutes',
     async () =>
       `Bearer ${await tokenFor(customer, { lifetimeSeconds: 5 * 60 + 1 })}`,

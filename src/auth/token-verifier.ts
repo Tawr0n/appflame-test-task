@@ -72,6 +72,10 @@ export class TokenVerifier {
       audience: this.env.AUTH_AUDIENCE,
       requiredClaims: ['exp', 'iat'],
       clockTolerance: CLOCK_TOLERANCE_SECONDS,
+      // jose rejects an `iat` in the future only when this is set. Without
+      // it, a token dated a year ahead passes the `exp - iat` check below
+      // and stays valid for a year.
+      maxTokenAge: this.maxLifetimeSeconds,
     });
 
     const claims = claimsSchema.safeParse(payload);

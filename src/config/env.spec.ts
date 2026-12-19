@@ -32,7 +32,6 @@ describe('parseEnv', () => {
       parseEnv({
         DATABASE_URL,
         ...AUTH,
-        ...AUTH,
         SHUTDOWN_TIMEOUT_MS: '0',
         SHUTDOWN_DRAIN_DELAY_MS: '0',
       }),
@@ -43,7 +42,6 @@ describe('parseEnv', () => {
     expect(() =>
       parseEnv({
         DATABASE_URL,
-        ...AUTH,
         ...AUTH,
         SHUTDOWN_TIMEOUT_MS: '1000',
         SHUTDOWN_DRAIN_DELAY_MS: '1000',
