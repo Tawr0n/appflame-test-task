@@ -72,6 +72,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Allows the `dev-` key from the `keys` service and 1 h tokens.
       AUTH_DEV_KEYS: 'true'
+      # Serves Swagger UI at /api/docs and the spec at /api/openapi.json
+      # without a token; safe here as the port is bound to 127.0.0.1 only.
+      OPENAPI_DOCS: 'true'
     ports:
       - '127.0.0.1:${APP_PORT:-3000}:3000'
     volumes:
