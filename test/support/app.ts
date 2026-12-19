@@ -12,6 +12,8 @@ export async function createTestApp(
   const app = await createApp({
     DATABASE_URL: inject('databaseUrl'),
     LOG_LEVEL: 'silent',
+    // Each test closes its app; a drain pause would only slow the suite.
+    SHUTDOWN_DRAIN_DELAY_MS: '0',
     ...overrides,
   });
   await app.init();

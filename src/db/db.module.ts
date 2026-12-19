@@ -16,6 +16,11 @@ export type Database = NodePgDatabase<typeof schema>;
 export const DB = Symbol('DB');
 const PG_POOL = Symbol('PG_POOL');
 const logger = new Logger('Database');
+// Without these, `pg` waits forever for a connection or a reply, so a stalled
+// database ties up every pool slot. A query that times out releases its
+// client with an error, and the pool replaces it.
+const CONNECT_TIMEOUT_MS = 5000;
+const QUERY_TIMEOUT_MS = 5000;
 
 @Global()
 @Module({
@@ -27,6 +32,8 @@ const logger = new Logger('Database');
         const pool = new Pool({
           connectionString: env.DATABASE_URL,
           max: env.DB_POOL_MAX,
+          connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+          query_timeout: QUERY_TIMEOUT_MS,
         });
         // An idle connection the server drops (restart, failover) emits
         // 'error' on the pool; without a listener Node kills the process.

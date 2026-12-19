@@ -31,4 +31,24 @@ describe('Problem Details errors', () => {
       instance: '/api/v1/no-such-route',
     });
   });
+
+  it('answers a malformed JSON body with 400 Problem Details', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/health/live',
+      headers: { 'content-type': 'application/json' },
+      payload: '{bad json',
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.headers['content-type']).toMatch(
+      /^application\/problem\+json/,
+    );
+    expect(response.json()).toMatchObject({
+      type: 'https://orders.example/problems/bad-request',
+      title: 'Bad Request',
+      status: 400,
+      instance: '/health/live',
+    });
+  });
 });

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { setTimeout } from 'node:timers/promises';
+import { ENV, type Env } from '../config/env.js';
 import { type Database, DB } from '../db/db.module.js';
 
 const DATABASE_PING_TIMEOUT_MS = 1000;
@@ -15,14 +16,20 @@ export class HealthService implements BeforeApplicationShutdown {
   private readonly logger = new Logger(HealthService.name);
   private shuttingDown = false;
 
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
 
   /**
-   * Nest calls this on a shutdown signal, before the HTTP server closes, so
-   * load balancers see `503` and stop routing here while requests drain.
+   * Nest calls this on a shutdown signal, before the HTTP server closes.
+   * Readiness turns `503` and the server keeps serving for
+   * SHUTDOWN_DRAIN_DELAY_MS, so load balancers see it and stop routing here
+   * before new connections are refused.
    */
-  beforeApplicationShutdown(): void {
+  async beforeApplicationShutdown(): Promise<void> {
     this.shuttingDown = true;
+    await setTimeout(this.env.SHUTDOWN_DRAIN_DELAY_MS);
   }
 
   async isReady(): Promise<boolean> {
