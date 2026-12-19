@@ -125,6 +125,88 @@ describe('OpenAPI document for Orders', () => {
   });
 });
 
+describe('OpenAPI document for Order errors', () => {
+  let app: NestFastifyApplication;
+  let document: OpenApiDocument;
+
+  beforeAll(async () => {
+    app = await createTestApp({ OPENAPI_DOCS: 'true' });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/openapi.json',
+    });
+    document = response.json<OpenApiDocument>();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  /** The `application/problem+json` schema of one documented response. */
+  function problemSchema(path: string, method: string, status: string) {
+    return document.paths[path]?.[method]?.responses[status]?.content[
+      'application/problem+json'
+    ]?.schema;
+  }
+
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+  it.each([
+    ['post', '400', ref('ProblemDetails')],
+    ['post', '403', ref('ProblemDetails')],
+    ['post', '415', ref('ProblemDetails')],
+    [
+      'post',
+      '422',
+      { oneOf: [ref('BodyValidationProblem'), ref('UnknownProductsProblem')] },
+    ],
+  ])(
+    'describes %s /api/v1/orders %s as Problem Details',
+    (method, status, schema) => {
+      expect(problemSchema('/api/v1/orders', method, status)).toEqual(schema);
+    },
+  );
+
+  it.each([
+    ['400', ref('ParameterValidationProblem')],
+    ['404', ref('ProblemDetails')],
+  ])(
+    'describes get /api/v1/orders/{id} %s as Problem Details',
+    (status, schema) => {
+      expect(problemSchema('/api/v1/orders/{id}', 'get', status)).toEqual(
+        schema,
+      );
+    },
+  );
+
+  it('defines the extension members of each problem', () => {
+    expect(document.components.schemas).toMatchObject({
+      BodyValidationProblem: {
+        required: ['type', 'title', 'status', 'detail', 'instance', 'errors'],
+        properties: {
+          errors: {
+            type: 'array',
+            items: { required: ['pointer', 'detail'] },
+          },
+        },
+      },
+      ParameterValidationProblem: {
+        properties: {
+          errors: {
+            type: 'array',
+            items: { required: ['parameter', 'detail'] },
+          },
+        },
+      },
+      UnknownProductsProblem: {
+        properties: {
+          unknownProductIds: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    });
+  });
+});
+
 describe('OpenAPI document with OPENAPI_DOCS unset', () => {
   let app: NestFastifyApplication;
 

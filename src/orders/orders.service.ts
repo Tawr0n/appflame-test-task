@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { Role } from '../auth/role.js';
-import { lineTotal, orderTotal } from './domain/totals.js';
+import { CatalogService } from '../catalog/catalog.service.js';
+import { type Money, toMoney } from '../common/money.js';
+import { itemTotal, orderTotal } from './domain/totals.js';
 import type { Order, PlaceOrderBody } from './orders.schemas.js';
 import {
   type NewOrderItem,
@@ -12,7 +14,10 @@ import { UnknownProductsException } from './unknown-products.exception.js';
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly orders: OrdersRepository) {}
+  constructor(
+    private readonly orders: OrdersRepository,
+    private readonly catalog: CatalogService,
+  ) {}
 
   /**
    * Places a Pending Order for `customer`. Prices and names are snapshots
@@ -22,38 +27,31 @@ export class OrdersService {
   async place(customer: AuthUser, body: PlaceOrderBody): Promise<Order> {
     const products = new Map(
       (
-        await this.orders.findProducts(body.items.map((item) => item.productId))
+        await this.catalog.findByIds(body.items.map((item) => item.productId))
       ).map((product) => [product.id, product]),
     );
 
-    const unknownProductIds = body.items
-      .map((item) => item.productId)
-      .filter((id) => !products.has(id));
+    const items: NewOrderItem[] = [];
+    const unknownProductIds: string[] = [];
+    for (const { productId, quantity } of body.items) {
+      const product = products.get(productId);
+      if (product === undefined) {
+        unknownProductIds.push(productId);
+        continue;
+      }
+      items.push({
+        productId,
+        productName: product.name,
+        quantity,
+        unitPrice: product.price.amount,
+        currency: product.price.currency,
+      });
+    }
     if (unknownProductIds.length > 0) {
       throw new UnknownProductsException(unknownProductIds);
     }
 
-    const items: NewOrderItem[] = body.items.map(({ productId, quantity }) => {
-      const product = products.get(productId);
-      if (product === undefined) {
-        // Unreachable: every unknown id was reported above.
-        throw new Error(`Product ${productId} vanished from the Catalog`);
-      }
-      return {
-        productId,
-        productName: product.name,
-        quantity,
-        unitPrice: product.price,
-        currency: product.currency,
-      };
-    });
-
-    const [first, ...rest] = items.map((item) => lineTotalOf(item));
-    if (first === undefined) {
-      throw new Error('An Order needs at least one Order Item');
-    }
-    const total = orderTotal([first, ...rest]);
-
+    const total = orderTotal(items.map(itemTotalOf));
     const row = await this.orders.create(
       {
         customerId: customer.id,
@@ -81,13 +79,11 @@ export class OrdersService {
   }
 }
 
-function lineTotalOf(
+/** The total of a stored Order Item, from its unit price snapshot. */
+function itemTotalOf(
   item: Pick<NewOrderItem, 'unitPrice' | 'currency' | 'quantity'>,
-) {
-  return lineTotal(
-    { amount: item.unitPrice, currency: item.currency },
-    item.quantity,
-  );
+): Money {
+  return itemTotal(toMoney(item.unitPrice, item.currency), item.quantity);
 }
 
 function toOrder(row: OrderRow): Order {
@@ -99,10 +95,10 @@ function toOrder(row: OrderRow): Order {
       productId: item.productId,
       productName: item.productName,
       quantity: item.quantity,
-      unitPrice: { amount: item.unitPrice, currency: item.currency },
-      lineTotal: lineTotalOf(item),
+      unitPrice: toMoney(item.unitPrice, item.currency),
+      lineTotal: itemTotalOf(item),
     })),
-    total: { amount: row.total, currency: row.currency },
+    total: toMoney(row.total, row.currency),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     paidAt: row.paidAt?.toISOString() ?? null,

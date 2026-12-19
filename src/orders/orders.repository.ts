@@ -1,9 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { type Database, DB } from '../db/db.module.js';
-import { orderItems, orders, products } from '../db/schema.js';
+import { orderItems, orders } from '../db/schema.js';
 
-export type ProductRow = typeof products.$inferSelect;
 export type OrderItemRow = typeof orderItems.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect & { items: OrderItemRow[] };
 
@@ -20,14 +19,6 @@ export type NewOrderItem = Omit<
 @Injectable()
 export class OrdersRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
-
-  /** The Products among `ids` that exist in the Catalog. */
-  async findProducts(ids: readonly string[]): Promise<ProductRow[]> {
-    return this.db
-      .select()
-      .from(products)
-      .where(inArray(products.id, [...ids]));
-  }
 
   /** Inserts an Order with its Order Items in one transaction. */
   async create(

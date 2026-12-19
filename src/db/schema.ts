@@ -13,6 +13,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { Currency } from '../common/money.js';
+import { OrderLimits } from '../orders/domain/order-limits.js';
 import { CancelledBy, OrderStatus } from '../orders/domain/order-status.js';
 
 /**
@@ -116,7 +117,7 @@ export const orderItems = pgTable(
   (table) => [
     check(
       'order_items_quantity_check',
-      sql`${table.quantity} BETWEEN 1 AND 99`,
+      sql`${table.quantity} BETWEEN ${sql.raw(String(OrderLimits.minQuantity))} AND ${sql.raw(String(OrderLimits.maxQuantity))}`,
     ),
     check('order_items_currency_check', isOneOf(table.currency, Currency)),
     // Also serves lookups of an Order's items by `order_id`.

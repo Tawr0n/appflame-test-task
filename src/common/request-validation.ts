@@ -5,6 +5,7 @@ import {
   StandardSchemaValidationPipe,
   type StandardSchemaValidationPipeOptions,
 } from '@nestjs/common';
+import type { BodyError, ParameterError } from './problem-details.js';
 
 /**
  * Standard Schema issues, typed through Nest: `@standard-schema/spec` is
@@ -16,18 +17,18 @@ export type Issues = Parameters<
 export type Issue = Issues[number];
 
 /**
- * A request part failed its schema. `type` says which part, so the
+ * A request part failed its schema. `part` says which one, so the
  * Problem Details filter can answer `422` for the body and `400` for the
  * query and path. `parameter` is the one a schema was bound to, as in
  * `@Param('id', { schema })`; its issues have an empty path.
  */
 export class RequestValidationError extends Error {
   constructor(
-    readonly type: Paramtype,
+    readonly part: Paramtype,
     readonly issues: Issues,
     readonly parameter?: string,
   ) {
-    super(`The request ${type} failed validation`);
+    super(`The request ${part} failed validation`);
   }
 }
 
@@ -63,19 +64,6 @@ export class RequestValidationPipe extends StandardSchemaValidationPipe {
       throw error;
     }
   }
-}
-
-/** An RFC 9457 `errors` entry for the request body. */
-export interface BodyError {
-  /** RFC 6901 JSON Pointer to the value, such as `/items/0/quantity`. */
-  pointer: string;
-  detail: string;
-}
-
-/** An RFC 9457 `errors` entry for a query or path parameter. */
-export interface ParameterError {
-  parameter: string;
-  detail: string;
 }
 
 /** One entry per issue; an unknown key gets the pointer to that key. */

@@ -17,7 +17,7 @@ import {
   PROBLEM_JSON_MEDIA_TYPE,
   type ProblemDetails,
   problemType,
-  problemTypeFor,
+  problemTypeUri,
   statusTitle,
 } from './problem-details.js';
 import { ProblemException } from './problem.exception.js';
@@ -79,7 +79,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     if (exception instanceof RequestValidationError) {
       // A body that parsed but breaks its schema is `422`; a bad query or
       // path parameter is `400` (#9).
-      return exception.type === 'body'
+      return exception.part === 'body'
         ? {
             status: HttpStatus.UNPROCESSABLE_ENTITY,
             detail: INVALID_BODY_DETAIL,
@@ -96,7 +96,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
 
     if (exception instanceof ProblemException) {
       return {
-        type: problemTypeFor(exception.slug),
+        type: problemTypeUri(exception.slug),
         title: exception.title,
         status: exception.getStatus(),
         detail: exception.message,

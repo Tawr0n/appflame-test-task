@@ -1,15 +1,13 @@
 import { z } from 'zod';
 import { moneySchema } from '../common/money.js';
+import { OrderLimits } from './domain/order-limits.js';
 import { CancelledBy, OrderStatus } from './domain/order-status.js';
-
-const MAX_ORDER_ITEMS = 50;
-const MAX_QUANTITY = 99;
 
 const placeOrderItemSchema = z.strictObject({
   // Opaque: Products belong to the monolith. Whether it exists is checked
   // by the service, which reports `unknownProductIds`.
   productId: z.string().min(1).max(64),
-  quantity: z.int().min(1).max(MAX_QUANTITY),
+  quantity: z.int().min(OrderLimits.minQuantity).max(OrderLimits.maxQuantity),
 });
 
 /**
@@ -19,10 +17,10 @@ const placeOrderItemSchema = z.strictObject({
 export const placeOrderBodySchema = z.strictObject({
   items: z
     .array(placeOrderItemSchema)
-    .min(1)
-    .max(MAX_ORDER_ITEMS)
-    // The service never merges lines: a repeated Product is an error,
-    // reported on the repeat.
+    .min(OrderLimits.minItems)
+    .max(OrderLimits.maxItems)
+    // The service never merges Order Items: a repeated Product is an
+    // error, reported on the repeat.
     .superRefine((items, context) => {
       const seen = new Set<string>();
       items.forEach(({ productId }, index) => {

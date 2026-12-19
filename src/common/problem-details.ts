@@ -18,6 +18,31 @@ export const problemDetailsSchema = z.looseObject({
 });
 export type ProblemDetails = z.infer<typeof problemDetailsSchema>;
 
+/** An `errors` entry for the request body. */
+export const bodyErrorSchema = z.object({
+  /** RFC 6901 JSON Pointer to the value, such as `/items/0/quantity`. */
+  pointer: z.string(),
+  detail: z.string(),
+});
+export type BodyError = z.infer<typeof bodyErrorSchema>;
+
+/** An `errors` entry for a query or path parameter. */
+export const parameterErrorSchema = z.object({
+  parameter: z.string(),
+  detail: z.string(),
+});
+export type ParameterError = z.infer<typeof parameterErrorSchema>;
+
+/** `422`: the body parsed but breaks its schema. */
+export const bodyValidationProblemSchema = problemDetailsSchema.extend({
+  errors: z.array(bodyErrorSchema),
+});
+
+/** `400`: a query or path parameter breaks its schema. */
+export const parameterValidationProblemSchema = problemDetailsSchema.extend({
+  errors: z.array(parameterErrorSchema),
+});
+
 /**
  * Base of every problem `type`. `.example` is reserved (RFC 2606), so the
  * URIs stay stable identifiers that no one else can ever own.
@@ -26,7 +51,7 @@ const PROBLEM_TYPE_BASE = 'https://orders.example/problems/';
 
 /** `404` → `https://orders.example/problems/not-found`. */
 export function problemType(status: number): string {
-  return problemTypeFor(
+  return problemTypeUri(
     statusTitle(status)
       .toLowerCase()
       .replaceAll(/[^a-z0-9]+/g, '-'),
@@ -34,7 +59,7 @@ export function problemType(status: number): string {
 }
 
 /** `unknown-products` → `https://orders.example/problems/unknown-products`. */
-export function problemTypeFor(slug: string): string {
+export function problemTypeUri(slug: string): string {
   return `${PROBLEM_TYPE_BASE}${slug}`;
 }
 
