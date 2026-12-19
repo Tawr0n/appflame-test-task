@@ -34,3 +34,5 @@ jobs:
       # Integration tests start postgres:18 with Testcontainers; the runner
       # has Docker.
       - run: pnpm test
+      # Fails when the committed openapi.json no longer matches the code.
+      - run: pnpm openapi:check

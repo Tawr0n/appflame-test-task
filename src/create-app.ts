@@ -8,6 +8,7 @@ import {
 import { AppModule } from './app.module.js';
 import type { AuthModuleOptions } from './auth/auth.module.js';
 import { parseEnv } from './config/env.js';
+import { setupOpenApi } from './openapi/openapi.js';
 
 /**
  * Builds the app without listening. `main.ts` and the tests share it, so
@@ -47,6 +48,9 @@ export async function createApp(
   app.setGlobalPrefix('api', { exclude: ['health/*path'] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.enableShutdownHooks();
+  if (env.OPENAPI_DOCS) {
+    setupOpenApi(app);
+  }
 
   return app;
 }

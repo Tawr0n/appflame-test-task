@@ -9,6 +9,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { UnauthorizedChallengeException } from './challenge.exception.js';
 import {
+  PROBLEM_JSON_MEDIA_TYPE,
   type ProblemDetails,
   problemType,
   statusTitle,
@@ -64,7 +65,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
 
     void reply
       .status(status)
-      .header('content-type', 'application/problem+json')
+      .header('content-type', PROBLEM_JSON_MEDIA_TYPE)
       .send(problem);
   }
 }
