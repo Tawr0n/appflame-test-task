@@ -40,8 +40,15 @@ export async function createApp(
       // AUTH_DEV_KEYS) rejects this promise instead of `process.abort()`,
       // so callers see the error and the process still exits non-zero.
       abortOnError: false,
+      // The API takes JSON only, so any other body is `415`. Nest would add
+      // parsers for JSON and form bodies; Fastify's own JSON parser is
+      // enough.
+      bodyParser: false,
     },
   );
+  // Fastify parses `text/plain` out of the box; drop it, so a text body is
+  // `415` instead of a string that fails the schema with `422`.
+  app.getHttpAdapter().getInstance().removeContentTypeParser('text/plain');
 
   // Routes are `/api/v1/...`. The health controller is version-neutral and
   // excluded from the prefix, so it stays at `/health/*`.
