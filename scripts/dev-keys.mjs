@@ -2,11 +2,11 @@
 // Local development keys and tokens (ADR 0008), for the host dev loop and
 // compose's one-shot `keys` service:
 //   init                           writes a `dev-` ES256 key pair, unless
-//                                  the keys folder already holds files
+//                                  both key files already exist
 //   token --role <role> --sub <id> prints a 1 h identity token
 // The JWKS goes to AUTH_JWKS_FILE; the private key sits next to it. Both
 // stay out of git (`keys/` is ignored) and only work with AUTH_DEV_KEYS=true.
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
@@ -31,13 +31,14 @@ const jwksFile = requireEnv('AUTH_JWKS_FILE');
 const keysDir = dirname(jwksFile);
 const privateKeyFile = join(keysDir, 'private.jwk.json');
 
-/** @param {string} dir */
-async function isEmptyOrMissing(dir) {
+/** @param {string} file */
+async function exists(file) {
   try {
-    return (await readdir(dir)).length === 0;
+    await access(file);
+    return true;
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return true;
+      return false;
     }
     throw error;
   }
@@ -46,9 +47,18 @@ async function isEmptyOrMissing(dir) {
 async function init() {
   // Compose runs this on every `up`: keep the keys, so tokens minted
   // earlier stay valid. Delete the folder (or the volume) to get new ones.
-  if (!(await isEmptyOrMissing(keysDir))) {
-    process.stdout.write(`${keysDir} is not empty; keeping its keys\n`);
+  const [hasJwks, hasPrivateKey] = await Promise.all([
+    exists(jwksFile),
+    exists(privateKeyFile),
+  ]);
+  if (hasJwks && hasPrivateKey) {
+    process.stdout.write(`${keysDir} already holds a key pair; keeping it\n`);
     return;
+  }
+  if (hasJwks || hasPrivateKey) {
+    throw new Error(
+      `Only one of ${jwksFile} and ${privateKeyFile} exists; delete it to get a new key pair`,
+    );
   }
 
   const { privateKey, publicKey } = await generateKeyPair('ES256', {
