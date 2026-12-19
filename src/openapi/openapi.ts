@@ -7,13 +7,10 @@ import {
   SwaggerModule,
 } from '@nestjs/swagger';
 import { z } from 'zod';
-import {
-  PROBLEM_JSON_MEDIA_TYPE,
-  problemDetailsSchema,
-} from '../common/problem-details.js';
+import { PROBLEM_JSON_MEDIA_TYPE } from '../common/problem-details.js';
+import { PROBLEM_SCHEMAS, problemSchemaRef } from './problem-responses.js';
 
 const BEARER = 'bearer';
-const PROBLEM_DETAILS = 'ProblemDetails';
 
 /** `@nestjs/swagger` does not export this type, so it is derived. */
 type StandardSchemaConverter = NonNullable<
@@ -55,8 +52,20 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const document = SwaggerModule.createDocument(app, config, {
     standardSchemaConverter: openResponseObjects,
   });
+  registerProblemSchemas(document);
   documentUnauthorized(document);
   return document;
+}
+
+/** Adds every Problem Details shape under `components.schemas`. */
+function registerProblemSchemas(document: OpenAPIObject): void {
+  document.components ??= {};
+  const schemas = (document.components.schemas ??= {});
+  for (const [name, schema] of Object.entries(PROBLEM_SCHEMAS)) {
+    // Zod's JSON Schema type is wider than the OpenAPI one, but the
+    // `openapi-3.0` target emits only what a 3.0 Schema Object allows.
+    schemas[name] = toOpenResponseSchema(schema) as SchemaObject;
+  }
 }
 
 /**
@@ -74,7 +83,18 @@ export const openResponseObjects: StandardSchemaConverter = (
   if (schemaType !== 'output' || !(schema instanceof z.ZodType)) {
     return undefined;
   }
-  const { definitions, ...converted } = z.toJSONSchema(schema, {
+  const { definitions, ...converted } = toOpenResponseSchema(schema);
+  // Swagger moves shared schemas into `components` and rewrites their refs.
+  return { schema: converted, components: definitions ?? undefined };
+};
+
+/**
+ * A response schema in the OpenAPI 3.0 dialect, with every plain `z.object`
+ * open. Also used for the Problem Details schemas, which are registered by
+ * hand rather than through `openResponseObjects`.
+ */
+function toOpenResponseSchema(schema: z.ZodType) {
+  return z.toJSONSchema(schema, {
     target: 'openapi-3.0',
     io: 'output',
     override: ({ zodSchema, jsonSchema }) => {
@@ -85,25 +105,14 @@ export const openResponseObjects: StandardSchemaConverter = (
       }
     },
   });
-  // Swagger moves shared schemas into `components` and rewrites their refs.
-  return { schema: converted, components: definitions ?? undefined };
-};
+}
 
 /**
- * Adds the `401` every documented route can answer. `@ApiResponse` would
- * label it `application/json`, but the filter sends
- * `application/problem+json`, so it is added here instead.
+ * Adds the `401` every documented route can answer. The global
+ * `AuthGuard` sends it, so it is added here once rather than with
+ * `@ApiProblemResponse` on every route.
  */
 function documentUnauthorized(document: OpenAPIObject): void {
-  document.components ??= {};
-  document.components.schemas ??= {};
-  // Zod's JSON Schema type is wider than the OpenAPI one, but the
-  // `openapi-3.0` target emits only what a 3.0 Schema Object allows.
-  document.components.schemas[PROBLEM_DETAILS] = z.toJSONSchema(
-    problemDetailsSchema,
-    { target: 'openapi-3.0' },
-  ) as SchemaObject;
-
   for (const pathItem of Object.values(document.paths)) {
     for (const method of HTTP_METHODS) {
       const operation = pathItem[method];
@@ -120,7 +129,7 @@ function documentUnauthorized(document: OpenAPIObject): void {
         },
         content: {
           [PROBLEM_JSON_MEDIA_TYPE]: {
-            schema: { $ref: `#/components/schemas/${PROBLEM_DETAILS}` },
+            schema: problemSchemaRef('ProblemDetails'),
           },
         },
       };

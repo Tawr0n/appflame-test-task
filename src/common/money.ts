@@ -12,3 +12,8 @@ export const moneySchema = z.object({
   currency: z.enum(Currency),
 });
 export type Money = z.infer<typeof moneySchema>;
+
+/** Money from the amount and currency columns it is stored in. */
+export function toMoney(amount: number, currency: Currency): Money {
+  return { amount, currency };
+}
