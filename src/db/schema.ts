@@ -52,6 +52,8 @@ export const products = pgTable(
       'products_currency_check',
       sql`${table.currency} = ${sql.raw(`'${Currency.UAH}'`)}`,
     ),
+    // The contract promises `amount >= 0`, and responses are not parsed.
+    check('products_price_check', sql`${table.price} >= 0`),
   ],
 );
 
@@ -81,6 +83,8 @@ export const orders = pgTable(
     check('orders_status_check', isOneOf(table.status, OrderStatus)),
     check('orders_cancelled_by_check', isOneOf(table.cancelledBy, CancelledBy)),
     check('orders_currency_check', isOneOf(table.currency, Currency)),
+    // The contract promises `amount >= 0`, and responses are not parsed.
+    check('orders_total_check', sql`${table.total} >= 0`),
     // A Customer's own Orders, newest first.
     index('orders_customer_id_created_at_idx').on(
       table.customerId,
@@ -120,6 +124,8 @@ export const orderItems = pgTable(
       sql`${table.quantity} BETWEEN ${sql.raw(String(OrderLimits.minQuantity))} AND ${sql.raw(String(OrderLimits.maxQuantity))}`,
     ),
     check('order_items_currency_check', isOneOf(table.currency, Currency)),
+    // The contract promises `amount >= 0`, and responses are not parsed.
+    check('order_items_unit_price_check', sql`${table.unitPrice} >= 0`),
     // Also serves lookups of an Order's items by `order_id`.
     unique('order_items_order_id_product_id_key').on(
       table.orderId,

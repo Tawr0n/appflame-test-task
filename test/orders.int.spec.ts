@@ -1,5 +1,14 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Client } from 'pg';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+  it,
+} from 'vitest';
 import { Role } from '../src/auth/role.js';
 import { createTestApp } from './support/app.js';
 import { getOrder, placeOrder, truncateOrders } from './support/orders.js';
@@ -360,5 +369,47 @@ describe('Orders', () => {
         errors: [{ parameter: 'id', detail: 'Invalid UUID' }],
       });
     });
+  });
+});
+
+describe('Order storage', () => {
+  let client: Client;
+
+  beforeAll(async () => {
+    client = new Client({ connectionString: inject('databaseUrl') });
+    await client.connect();
+  });
+
+  afterAll(async () => {
+    await client.end();
+  });
+
+  it('refuses a negative total', async () => {
+    await expect(
+      client.query(
+        `INSERT INTO orders (customer_id, total, currency)
+         VALUES ('u-1', -1, 'UAH')`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'orders_total_check' });
+  });
+
+  it('refuses a negative unit price', async () => {
+    await client.query('BEGIN');
+    try {
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO orders (customer_id, total, currency)
+         VALUES ('u-1', 0, 'UAH') RETURNING id`,
+      );
+      await expect(
+        client.query(
+          `INSERT INTO order_items
+             (order_id, product_id, product_name, quantity, unit_price, currency)
+           VALUES ($1, 'p-espresso', 'Espresso', 1, -1, 'UAH')`,
+          [rows[0]?.id],
+        ),
+      ).rejects.toMatchObject({ constraint: 'order_items_unit_price_check' });
+    } finally {
+      await client.query('ROLLBACK');
+    }
   });
 });

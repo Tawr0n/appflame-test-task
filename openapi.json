@@ -29,7 +29,7 @@
                             "properties": {
                               "amount": {
                                 "type": "integer",
-                                "minimum": -9007199254740991,
+                                "minimum": 0,
                                 "maximum": 9007199254740991
                               },
                               "currency": {
@@ -185,7 +185,7 @@
                             "properties": {
                               "amount": {
                                 "type": "integer",
-                                "minimum": -9007199254740991,
+                                "minimum": 0,
                                 "maximum": 9007199254740991
                               },
                               "currency": {
@@ -205,7 +205,7 @@
                             "properties": {
                               "amount": {
                                 "type": "integer",
-                                "minimum": -9007199254740991,
+                                "minimum": 0,
                                 "maximum": 9007199254740991
                               },
                               "currency": {
@@ -235,7 +235,7 @@
                       "properties": {
                         "amount": {
                           "type": "integer",
-                          "minimum": -9007199254740991,
+                          "minimum": 0,
                           "maximum": 9007199254740991
                         },
                         "currency": {
@@ -444,7 +444,7 @@
                             "properties": {
                               "amount": {
                                 "type": "integer",
-                                "minimum": -9007199254740991,
+                                "minimum": 0,
                                 "maximum": 9007199254740991
                               },
                               "currency": {
@@ -464,7 +464,7 @@
                             "properties": {
                               "amount": {
                                 "type": "integer",
-                                "minimum": -9007199254740991,
+                                "minimum": 0,
                                 "maximum": 9007199254740991
                               },
                               "currency": {
@@ -494,7 +494,7 @@
                       "properties": {
                         "amount": {
                           "type": "integer",
-                          "minimum": -9007199254740991,
+                          "minimum": 0,
                           "maximum": 9007199254740991
                         },
                         "currency": {
