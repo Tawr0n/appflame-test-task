@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { UnauthorizedChallengeException } from './challenge.exception.js';
 import {
   type ProblemDetails,
   problemType,
@@ -56,6 +57,10 @@ export class ProblemDetailsFilter implements ExceptionFilter {
           : INTERNAL_ERROR_DETAIL,
       instance: request.url,
     };
+
+    if (exception instanceof UnauthorizedChallengeException) {
+      void reply.header('www-authenticate', exception.challenge);
+    }
 
     void reply
       .status(status)
