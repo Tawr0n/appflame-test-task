@@ -1,8 +1,8 @@
 {
   "skills": {
     "ask-matt": {
-      "commit": "9c71c5ea752e5bc4c798e264f5dda72e7f376147",
-      "computedHash": "923b52eadaacb1a4ffec79dc829c11ab6abe8d7fb1c5c1d1a3cda3618aa9a150",
+      "commit": "f6c2b0553f2f316e63df8c52c43d2757d82f21ae",
+      "computedHash": "ed0bebbfaf3610b6e922c7634a5d9b4f41a3646df406d05f16cd833a7a5615b3",
       "skillPath": "skills/engineering/ask-matt/SKILL.md",
       "source": "Tawr0n/skills",
       "sourceType": "github"
@@ -120,8 +120,8 @@
       "sourceType": "github"
     },
     "pr": {
-      "commit": "9c71c5ea752e5bc4c798e264f5dda72e7f376147",
-      "computedHash": "a66195583d0f9323004cdd4da169f93449071f29023671f3e31a916e740f6861",
+      "commit": "f6c2b0553f2f316e63df8c52c43d2757d82f21ae",
+      "computedHash": "db3faa064af5e2022cc088bdb937b791bcbf00c9edc7e9ca8a350c0378cceb15",
       "skillPath": "skills/engineering/pr/SKILL.md",
       "source": "Tawr0n/skills",
       "sourceType": "github"

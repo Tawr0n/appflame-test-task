@@ -21,6 +21,26 @@ Use this template for writing the PR body:
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
 
+## 🧪 How to test
+
+### 🧰 Before you start
+
+<tools and versions, free ports, accounts or seed data, terminals to open>
+
+### 1. <one action> · 🖥️ 🅰️
+
+<command or click path>
+
+✅ <exact expected output, status or screen>
+
+### 🧹 Clean up
+
+<stop and remove what the steps started>
+
+### 🤖 Checked by the agent
+
+<steps run, OS and tool versions; not checked: steps and why>
+
 ## Merge Danger
 
 **Door:** <one-way or two-way>
@@ -162,6 +182,32 @@ Concrete evidence that the change works. Show a before and after.
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
+
+### How to test
+
+Write it for a **tester**: someone who has never seen the code or this conversation and follows the steps literally, top to bottom.
+
+- **🧰 Before you start** lists everything the steps assume: tools and the version check for each (`node -v` → `v26.x`), ports that must be free, accounts or seed data, and the terminals to open in the repo root (🅰️, 🅱️).
+- **Each numbered step is one action.** Its heading names the action and the terminal it runs in. A fenced command or a click path follows, then a ✅ line with the exact output, status code or screen the tester should see.
+- **Each step is self-contained.** It repeats the `export`, `cd` or sign-in it depends on, so a tester who opens a new terminal or starts at step 4 still succeeds. A back-reference ("as in step 3") is where a tester gets stranded.
+- **Failure paths the change handles** get their own steps, marked ❌ in the heading, each with the ✅ outcome the tester should see.
+- **🧹 Clean up** stops what the steps started and removes what they created.
+
+When the change has nothing to run (docs, comments), the steps say what to open and the ✅ lines say what the tester should find there.
+
+Each emoji has one meaning; use these and only these:
+
+| Emoji | Meaning |
+| --- | --- |
+| 🧪 | the section heading |
+| 🧰 | what the steps assume |
+| 🖥️ 🅰️ / 🅱️ | the terminal a step runs in |
+| ✅ | the expected result of a step |
+| ❌ | a step that exercises a failure path |
+| 🧹 | clean up |
+| 🤖 | what the agent checked |
+
+**Run every step yourself before publishing**, in order, from a clean state, and write each ✅ line from what you actually saw. Under **🤖 Checked by the agent**, name the OS and tool versions you ran on and list each step you could not run (a UI with no browser, a third-party service) with the reason. The section is done when every step is either run with a matching ✅ or listed as not checked.
 
 ### Merge Danger
 
