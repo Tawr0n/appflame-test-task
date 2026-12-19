@@ -8,9 +8,9 @@ See `TASK.md` for the full brief.
 [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/):
 
 - Subject: `type(scope?): subject`, where type is one of `feat`, `fix`,
-  `docs`, `test`, `refactor`, `chore`, `build`, `ci`.
+  `docs`, `style`, `test`, `refactor`, `chore`, `build`, `ci`.
 - English, imperative mood, no trailing period, at most 72 characters.
-- The body explains *why*, not what.
+- The body explains _why_, not what.
 - One commit per pull request by default. Split only when a part must be
   reverted on its own.
 - PRs are squash-merged, so the PR title becomes the commit subject on
