@@ -1,6 +1,9 @@
 import { STATUS_CODES } from 'node:http';
 import { z } from 'zod';
 
+/** The media type of every error response (RFC 9457 §3). */
+export const PROBLEM_JSON_MEDIA_TYPE = 'application/problem+json';
+
 /**
  * RFC 9457 Problem Details body, sent as `application/problem+json`. The
  * schema documents error responses in OpenAPI; it is not parsed at runtime.
