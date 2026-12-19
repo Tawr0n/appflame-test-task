@@ -19,9 +19,14 @@ function emptyAsUnset<T extends z.ZodType>(schema: T) {
   return z.preprocess((value) => (value === '' ? undefined : value), schema);
 }
 
+const databaseUrlSchema = z.url({ protocol: /^postgres(ql)?$/ });
+
+/** What the database scripts (`db:migrate`, `db:seed`, `db:setup`) need. */
+const databaseEnvSchema = z.object({ DATABASE_URL: databaseUrlSchema });
+
 export const envSchema = z
   .object({
-    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    DATABASE_URL: databaseUrlSchema,
     HOST: z.string().min(1).default('127.0.0.1'),
     PORT: emptyAsUnset(
       z.coerce.number().int().min(0).max(65_535).default(3000),
@@ -36,6 +41,17 @@ export const envSchema = z
     SHUTDOWN_DRAIN_DELAY_MS: emptyAsUnset(
       z.coerce.number().int().min(0).default(5000),
     ),
+    // The public keys that verify identity tokens, as a JWKS file.
+    AUTH_JWKS_FILE: z.string().min(1),
+    // The `iss` and `aud` every identity token must carry.
+    AUTH_ISSUER: z.string().min(1),
+    AUTH_AUDIENCE: z.string().min(1),
+    // Allows `dev-` keys and token lifetimes up to 1 h. Only the exact
+    // strings count, so a typo stops the app instead of flipping the mode.
+    AUTH_DEV_KEYS: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
   })
   .refine((env) => env.SHUTDOWN_DRAIN_DELAY_MS < env.SHUTDOWN_TIMEOUT_MS, {
     path: ['SHUTDOWN_DRAIN_DELAY_MS'],
@@ -52,7 +68,24 @@ export const ENV = Symbol('ENV');
  * app never starts with a broken configuration.
  */
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+  return parseWith(envSchema, source);
+}
+
+/**
+ * Parses only what the database scripts need, so a migration job does not
+ * have to carry the app's auth configuration.
+ */
+export function parseDatabaseEnv(
+  source: Record<string, string | undefined>,
+): z.infer<typeof databaseEnvSchema> {
+  return parseWith(databaseEnvSchema, source);
+}
+
+function parseWith<T extends z.ZodType>(
+  schema: T,
+  source: Record<string, string | undefined>,
+): z.infer<T> {
+  const result = schema.safeParse(source);
   if (!result.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }

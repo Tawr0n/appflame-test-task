@@ -16,7 +16,9 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "db:migrate": "node --env-file-if-exists=.env dist/db/migrate.js"
+    "db:migrate": "node --env-file-if-exists=.env dist/db/migrate.js",
+    "db:seed": "node --env-file-if-exists=.env dist/db/seed.js",
+    "db:setup": "node --env-file-if-exists=.env dist/db/setup.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.3",
@@ -24,6 +26,7 @@
     "@nestjs/platform-fastify": "^12.7.3",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

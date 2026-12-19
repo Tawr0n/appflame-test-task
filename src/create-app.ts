@@ -6,14 +6,17 @@ import {
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import type { AuthModuleOptions } from './auth/auth.module.js';
 import { parseEnv } from './config/env.js';
 
 /**
  * Builds the app without listening. `main.ts` and the tests share it, so
- * tests run the same wiring as production.
+ * tests run the same wiring as production. `auth.jwks` replaces the key set
+ * from `AUTH_JWKS_FILE`; only tests pass it.
  */
 export async function createApp(
   source: Record<string, string | undefined>,
+  auth: AuthModuleOptions = {},
 ): Promise<NestFastifyApplication> {
   const env = parseEnv(source);
 
@@ -27,10 +30,16 @@ export async function createApp(
   });
 
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.forRoot(env),
+    AppModule.forRoot(env, auth),
     adapter,
     // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- Nest declares its options type as a class; a plain object is the documented usage.
-    { logger: env.LOG_LEVEL === 'silent' ? false : undefined },
+    {
+      logger: env.LOG_LEVEL === 'silent' ? false : undefined,
+      // A provider that throws at boot (say, a `dev-` key without
+      // AUTH_DEV_KEYS) rejects this promise instead of `process.abort()`,
+      // so callers see the error and the process still exits non-zero.
+      abortOnError: false,
+    },
   );
 
   // Routes are `/api/v1/...`. The health controller is version-neutral and
