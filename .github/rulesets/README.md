@@ -7,8 +7,8 @@ and is applied by hand. Keep the file and the live ruleset in step:
 change the file in a pull request, then apply it.
 
 `main.json` protects `main`: changes only through a pull request,
-squash merge only, the CI `check` job required and up to date with
-`main`, no force pushes, no deletion, no bypass.
+squash or rebase merge (no merge commits), the CI `check` job required
+and up to date with `main`, no force pushes, no deletion, no bypass.
 
 Create the ruleset once:
 
