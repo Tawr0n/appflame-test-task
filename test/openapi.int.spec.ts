@@ -6,7 +6,7 @@ describe('OpenAPI document', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ OPENAPI_DOCS: 'true' });
   });
 
   afterAll(async () => {
@@ -61,6 +61,27 @@ describe('OpenAPI document', () => {
       required: ['type', 'title', 'status', 'detail', 'instance'],
     });
   });
+});
+
+describe('OpenAPI document with OPENAPI_DOCS unset', () => {
+  let app: NestFastifyApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it.each(['/api/openapi.json', '/api/docs'])(
+    'does not serve %s',
+    async (url) => {
+      const response = await app.inject({ method: 'GET', url });
+
+      expect(response.statusCode).toBe(404);
+    },
+  );
 });
 
 /** The parts of an OpenAPI 3.0 document these tests read. */

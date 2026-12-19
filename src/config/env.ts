@@ -52,6 +52,13 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    // Serves Swagger UI at `/api/docs` and the spec at `/api/openapi.json`,
+    // both without a token. Off unless set, so production does not list its
+    // routes to anyone who asks; the committed `openapi.json` is the contract.
+    OPENAPI_DOCS: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
   })
   .refine((env) => env.SHUTDOWN_DRAIN_DELAY_MS < env.SHUTDOWN_TIMEOUT_MS, {
     path: ['SHUTDOWN_DRAIN_DELAY_MS'],

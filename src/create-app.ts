@@ -48,7 +48,9 @@ export async function createApp(
   app.setGlobalPrefix('api', { exclude: ['health/*path'] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.enableShutdownHooks();
-  setupOpenApi(app);
+  if (env.OPENAPI_DOCS) {
+    setupOpenApi(app);
+  }
 
   return app;
 }
