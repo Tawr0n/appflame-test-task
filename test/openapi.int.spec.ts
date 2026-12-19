@@ -63,6 +63,68 @@ describe('OpenAPI document', () => {
   });
 });
 
+describe('OpenAPI document for Orders', () => {
+  let app: NestFastifyApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp({ OPENAPI_DOCS: 'true' });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('describes placing an Order and reading it back', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/openapi.json',
+    });
+    const document = response.json<OpenApiDocument>();
+
+    const placeOrder = document.paths['/api/v1/orders']?.post;
+    const getOrder = document.paths['/api/v1/orders/{id}']?.get;
+
+    expect(
+      placeOrder?.requestBody?.content['application/json']?.schema,
+    ).toMatchObject({
+      type: 'object',
+      required: ['items'],
+      additionalProperties: false,
+      properties: { items: { type: 'array', minItems: 1, maxItems: 50 } },
+    });
+    expect(placeOrder?.responses['201']).toMatchObject({
+      headers: { Location: { schema: { type: 'string' } } },
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: [
+              'id',
+              'customerId',
+              'status',
+              'items',
+              'total',
+              'createdAt',
+              'updatedAt',
+              'paidAt',
+              'shippedAt',
+              'deliveredAt',
+              'cancelledAt',
+              'cancelledBy',
+            ],
+          },
+        },
+      },
+    });
+    expect(getOrder?.parameters).toMatchObject([
+      { name: 'id', in: 'path', schema: { format: 'uuid' } },
+    ]);
+    expect(
+      getOrder?.responses['200']?.content['application/json']?.schema,
+    ).toMatchObject({ type: 'object' });
+  });
+});
+
 describe('OpenAPI document with OPENAPI_DOCS unset', () => {
   let app: NestFastifyApplication;
 
@@ -97,8 +159,14 @@ interface OpenApiDocument {
 
 interface Operation {
   security?: Record<string, string[]>[];
+  parameters?: unknown[];
+  requestBody?: { content: Record<string, { schema: unknown } | undefined> };
   responses: Record<
     string,
-    { content: Record<string, { schema: unknown } | undefined> } | undefined
+    | {
+        headers?: Record<string, unknown>;
+        content: Record<string, { schema: unknown } | undefined>;
+      }
+    | undefined
   >;
 }

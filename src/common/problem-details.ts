@@ -26,9 +26,15 @@ const PROBLEM_TYPE_BASE = 'https://orders.example/problems/';
 
 /** `404` → `https://orders.example/problems/not-found`. */
 export function problemType(status: number): string {
-  const slug = statusTitle(status)
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '-');
+  return problemTypeFor(
+    statusTitle(status)
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9]+/g, '-'),
+  );
+}
+
+/** `unknown-products` → `https://orders.example/problems/unknown-products`. */
+export function problemTypeFor(slug: string): string {
   return `${PROBLEM_TYPE_BASE}${slug}`;
 }
 
