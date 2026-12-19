@@ -42,23 +42,20 @@
                             "required": [
                               "amount",
                               "currency"
-                            ],
-                            "additionalProperties": false
+                            ]
                           }
                         },
                         "required": [
                           "id",
                           "name",
                           "price"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
                   "required": [
                     "items"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -201,8 +198,7 @@
                             "required": [
                               "amount",
                               "currency"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
                           "lineTotal": {
                             "type": "object",
@@ -222,8 +218,7 @@
                             "required": [
                               "amount",
                               "currency"
-                            ],
-                            "additionalProperties": false
+                            ]
                           }
                         },
                         "required": [
@@ -232,8 +227,7 @@
                           "quantity",
                           "unitPrice",
                           "lineTotal"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "total": {
@@ -254,8 +248,7 @@
                       "required": [
                         "amount",
                         "currency"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "createdAt": {
                       "type": "string",
@@ -313,8 +306,7 @@
                     "deliveredAt",
                     "cancelledAt",
                     "cancelledBy"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -465,8 +457,7 @@
                             "required": [
                               "amount",
                               "currency"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
                           "lineTotal": {
                             "type": "object",
@@ -486,8 +477,7 @@
                             "required": [
                               "amount",
                               "currency"
-                            ],
-                            "additionalProperties": false
+                            ]
                           }
                         },
                         "required": [
@@ -496,8 +486,7 @@
                           "quantity",
                           "unitPrice",
                           "lineTotal"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "total": {
@@ -518,8 +507,7 @@
                       "required": [
                         "amount",
                         "currency"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "createdAt": {
                       "type": "string",
@@ -577,8 +565,7 @@
                     "deliveredAt",
                     "cancelledAt",
                     "cancelledBy"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -711,8 +698,7 @@
               "required": [
                 "pointer",
                 "detail"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -761,8 +747,7 @@
               "required": [
                 "parameter",
                 "detail"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },

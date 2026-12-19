@@ -36,7 +36,7 @@ flowchart LR
 - Same origin, so no CORS is needed; the JWT never reaches the browser; for CSRF, see "PHP monolith".
 - A typed client is generated from the committed `openapi.json` (OpenAPI 3.0, [ADR 0007](docs/adr/0007-zod-with-nest-standard-schema-validation.md)), which CI checks for drift. For example, `openapi-typescript` + `openapi-fetch`; none of this is built.
 - RFC 9457 `422` with JSON Pointers maps onto form fields, and the cursor maps onto an infinite list (e.g. TanStack Query `useInfiniteQuery`).
-- Versioning: `/v1` in the path, and additive changes do not bump it.
+- Versioning: `/v1` in the path, and additive changes do not bump it. So response objects in `openapi.json` are open ([ADR 0009](docs/adr/0009-open-response-objects-closed-request-bodies.md)), and the client ignores fields it does not know.
 - _Described only, the first extension:_ an idempotency key per "place order" submit.
 
 ## AI tools
