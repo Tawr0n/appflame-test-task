@@ -42,23 +42,20 @@
                             "required": [
                               "amount",
                               "currency"
-                            ],
-                            "additionalProperties": false
+                            ]
                           }
                         },
                         "required": [
                           "id",
                           "name",
                           "price"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
                   "required": [
                     "items"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }

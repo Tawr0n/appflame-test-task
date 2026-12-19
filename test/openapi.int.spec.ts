@@ -61,6 +61,20 @@ describe('OpenAPI document', () => {
       required: ['type', 'title', 'status', 'detail', 'instance'],
     });
   });
+
+  it('leaves response objects open, so additive changes do not break clients', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/openapi.json',
+    });
+    const document = response.json<OpenApiDocument>();
+
+    const listProducts = document.paths['/api/v1/products']?.get;
+
+    expect(JSON.stringify(listProducts?.responses['200'])).not.toContain(
+      '"additionalProperties":false',
+    );
+  });
 });
 
 describe('OpenAPI document with OPENAPI_DOCS unset', () => {
