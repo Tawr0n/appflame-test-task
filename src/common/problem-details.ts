@@ -1,13 +1,19 @@
 import { STATUS_CODES } from 'node:http';
+import { z } from 'zod';
 
-/** RFC 9457 Problem Details body. */
-export interface ProblemDetails {
-  type: string;
-  title: string;
-  status: number;
-  detail: string;
-  instance: string;
-}
+/**
+ * RFC 9457 Problem Details body, sent as `application/problem+json`. The
+ * schema documents error responses in OpenAPI; it is not parsed at runtime.
+ * It is loose because RFC 9457 lets a problem carry extension members.
+ */
+export const problemDetailsSchema = z.looseObject({
+  type: z.string(),
+  title: z.string(),
+  status: z.int(),
+  detail: z.string(),
+  instance: z.string(),
+});
+export type ProblemDetails = z.infer<typeof problemDetailsSchema>;
 
 /**
  * Base of every problem `type`. `.example` is reserved (RFC 2606), so the
