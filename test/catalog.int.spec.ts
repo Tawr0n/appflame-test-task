@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { Role } from '../src/auth/role.js';
 import { runSeed } from '../src/db/seed.js';
@@ -61,5 +62,20 @@ describe('Catalog', () => {
 
     expect(inserted).toBe(0);
     expect(response.json()).toEqual({ items: SEEDED_CATALOG });
+  });
+
+  it('refuses to store a Product with a negative price', async () => {
+    const client = new Client({ connectionString: inject('databaseUrl') });
+    await client.connect();
+    try {
+      await expect(
+        client.query(
+          `INSERT INTO products (id, name, price, currency)
+           VALUES ('p-negative', 'Negative', -1, 'UAH')`,
+        ),
+      ).rejects.toMatchObject({ constraint: 'products_price_check' });
+    } finally {
+      await client.end();
+    }
   });
 });

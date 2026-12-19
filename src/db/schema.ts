@@ -22,5 +22,7 @@ export const products = pgTable(
       'products_currency_check',
       sql`${table.currency} = ${sql.raw(`'${Currency.UAH}'`)}`,
     ),
+    // The contract promises `amount >= 0`, and responses are not parsed.
+    check('products_price_check', sql`${table.price} >= 0`),
   ],
 );
