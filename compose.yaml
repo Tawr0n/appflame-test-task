@@ -1,0 +1,102 @@
+# The service with its database and dev keys, for local runs and review:
+#   docker compose up
+#   docker compose run --rm keys token --role staff --sub u-1
+# Ports and Postgres credentials come from `.env` (see .env.example), so
+# each git worktree can pick its own ports.
+
+# No fixed `image:` name: Compose tags the image per project, so git
+# worktrees never replace each other's image.
+x-app-image: &app-image
+  build: .
+
+x-auth-env: &auth-env
+  AUTH_JWKS_FILE: /app/keys/jwks.json
+  AUTH_ISSUER: ${AUTH_ISSUER:-https://monolith.example}
+  AUTH_AUDIENCE: ${AUTH_AUDIENCE:-orders}
+
+# POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB go into this URL as they
+# are, so they must be URL-safe: letters, digits, `-`, `_` and `.` only.
+x-database-url: &database-url postgres://${POSTGRES_USER:-orders}:${POSTGRES_PASSWORD:-orders}@postgres:5432/${POSTGRES_DB:-orders}
+
+services:
+  postgres:
+    image: postgres:18.4-trixie
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-orders}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orders}
+      POSTGRES_DB: ${POSTGRES_DB:-orders}
+    ports:
+      - '127.0.0.1:${DB_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during first-run setup a temporary server answers on the
+      # Unix socket only, before the real one listens on port 5432.
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  # One-shot: writes a `dev-` key pair into `dev-keys` unless it holds one.
+  # `docker compose run --rm keys token --role <role> --sub <id>` mints a
+  # 1 h token for that key.
+  keys:
+    <<: *app-image
+    entrypoint: ['node', 'scripts/dev-keys.mjs']
+    command: ['init']
+    environment: *auth-env
+    volumes:
+      - dev-keys:/app/keys
+
+  # One-shot: applies the migrations and seeds the Catalog.
+  migrate:
+    <<: *app-image
+    command: ['node', 'dist/db/setup.js']
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    <<: *app-image
+    environment:
+      <<: *auth-env
+      DATABASE_URL: *database-url
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Allows the `dev-` key from the `keys` service and 1 h tokens.
+      AUTH_DEV_KEYS: 'true'
+    ports:
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
+    volumes:
+      - dev-keys:/app/keys:ro
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    # A minimal init as PID 1 forwards SIGTERM to Node and reaps zombies.
+    init: true
+    # Above SHUTDOWN_TIMEOUT_MS (10 s), so the app drains before SIGKILL.
+    stop_grace_period: 15s
+    healthcheck:
+      # The image has no curl.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres-data:
+  dev-keys:

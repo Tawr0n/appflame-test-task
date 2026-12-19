@@ -21,7 +21,7 @@
     "db:setup": "node --env-file-if-exists=.env dist/db/setup.js",
     "openapi:export": "nest build && node dist/openapi/export.js",
     "openapi:check": "pnpm openapi:export && git diff --exit-code openapi.json",
-    "keys:dev": "node --env-file-if-exists=.env scripts/dev-keys.mjs keys",
+    "keys:dev": "node --env-file-if-exists=.env scripts/dev-keys.mjs init",
     "token:dev": "node --env-file-if-exists=.env scripts/dev-keys.mjs token"
   },
   "dependencies": {

@@ -1,0 +1,9 @@
+# `**/`: a bare name matches only at the context root, and git worktrees
+# under .claude/worktrees/ carry their own copies.
+**/node_modules
+**/dist
+.git
+**/.env
+**/coverage
+# The host's dev keys, private key included.
+**/keys
