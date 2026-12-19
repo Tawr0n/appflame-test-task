@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
-import { parseEnv } from '../config/env.js';
+import { parseDatabaseEnv } from '../config/env.js';
 
 // The same relative path from `src/db/` and from `dist/db/`.
 const migrationsFolder = fileURLToPath(
@@ -24,5 +24,5 @@ export async function runMigrations(databaseUrl: string): Promise<void> {
 
 // `pnpm db:migrate` runs this file directly.
 if (import.meta.main) {
-  await runMigrations(parseEnv(process.env).DATABASE_URL);
+  await runMigrations(parseDatabaseEnv(process.env).DATABASE_URL);
 }
