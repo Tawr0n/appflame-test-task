@@ -7,13 +7,10 @@ import {
   SwaggerModule,
 } from '@nestjs/swagger';
 import { z } from 'zod';
-import {
-  PROBLEM_JSON_MEDIA_TYPE,
-  problemDetailsSchema,
-} from '../common/problem-details.js';
+import { PROBLEM_JSON_MEDIA_TYPE } from '../common/problem-details.js';
+import { PROBLEM_SCHEMAS, problemSchemaRef } from './problem-responses.js';
 
 const BEARER = 'bearer';
-const PROBLEM_DETAILS = 'ProblemDetails';
 
 /** Every operation an OpenAPI 3.0 path item can hold. */
 const HTTP_METHODS = [
@@ -46,25 +43,30 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
     .addSecurityRequirements(BEARER)
     .build();
   const document = SwaggerModule.createDocument(app, config);
+  registerProblemSchemas(document);
   documentUnauthorized(document);
   return document;
 }
 
+/** Adds every Problem Details shape under `components.schemas`. */
+function registerProblemSchemas(document: OpenAPIObject): void {
+  document.components ??= {};
+  const schemas = (document.components.schemas ??= {});
+  for (const [name, schema] of Object.entries(PROBLEM_SCHEMAS)) {
+    // Zod's JSON Schema type is wider than the OpenAPI one, but the
+    // `openapi-3.0` target emits only what a 3.0 Schema Object allows.
+    schemas[name] = z.toJSONSchema(schema, {
+      target: 'openapi-3.0',
+    }) as SchemaObject;
+  }
+}
+
 /**
- * Adds the `401` every documented route can answer. `@ApiResponse` would
- * label it `application/json`, but the filter sends
- * `application/problem+json`, so it is added here instead.
+ * Adds the `401` every documented route can answer. The global
+ * `AuthGuard` sends it, so it is added here once rather than with
+ * `@ApiProblemResponse` on every route.
  */
 function documentUnauthorized(document: OpenAPIObject): void {
-  document.components ??= {};
-  document.components.schemas ??= {};
-  // Zod's JSON Schema type is wider than the OpenAPI one, but the
-  // `openapi-3.0` target emits only what a 3.0 Schema Object allows.
-  document.components.schemas[PROBLEM_DETAILS] = z.toJSONSchema(
-    problemDetailsSchema,
-    { target: 'openapi-3.0' },
-  ) as SchemaObject;
-
   for (const pathItem of Object.values(document.paths)) {
     for (const method of HTTP_METHODS) {
       const operation = pathItem[method];
@@ -81,7 +83,7 @@ function documentUnauthorized(document: OpenAPIObject): void {
         },
         content: {
           [PROBLEM_JSON_MEDIA_TYPE]: {
-            schema: { $ref: `#/components/schemas/${PROBLEM_DETAILS}` },
+            schema: problemSchemaRef('ProblemDetails'),
           },
         },
       };
