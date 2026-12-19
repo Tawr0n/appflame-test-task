@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
   Res,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
@@ -15,8 +16,12 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { Role } from '../auth/role.js';
 import { Roles } from '../auth/roles.decorator.js';
 import {
+  type ListOrdersQuery,
+  listOrdersQuerySchema,
   type Order,
   orderIdSchema,
+  type OrderPage,
+  orderPageSchema,
   orderSchema,
   type PlaceOrderBody,
   placeOrderBodySchema,
@@ -72,6 +77,29 @@ export class OrdersController {
     const order = await this.orders.place(customer, body);
     void reply.header('location', `${ORDERS_PATH}/${order.id}`);
     return order;
+  }
+
+  @Get()
+  @ApiProblemResponse(
+    HttpStatus.BAD_REQUEST,
+    'A query parameter is invalid or unknown, the cursor is malformed, or `sort` contradicts the cursor.',
+    'ParameterValidationProblem',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    "A Customer filtered by another Customer's id.",
+    'ProblemDetails',
+  )
+  @ApiOkResponse({
+    description:
+      'A page of Orders, newest first unless `sort` or the cursor says otherwise. A Customer lists only their own; Staff lists all.',
+    standardSchema: orderPageSchema,
+  })
+  async list(
+    @CurrentUser() caller: AuthUser,
+    @Query({ schema: listOrdersQuerySchema }) query: ListOrdersQuery,
+  ): Promise<OrderPage> {
+    return this.orders.list(caller, query);
   }
 
   @Get(':id')

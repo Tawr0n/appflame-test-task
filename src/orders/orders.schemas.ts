@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cursorParamSchema, SortDirection } from '../common/cursor.js';
 import { moneySchema } from '../common/money.js';
 import { OrderLimits } from './domain/order-limits.js';
 import { CancelledBy, OrderStatus } from './domain/order-status.js';
@@ -69,3 +70,88 @@ export const orderSchema = z.object({
   cancelledBy: z.enum(CancelledBy).nullable(),
 });
 export type Order = z.infer<typeof orderSchema>;
+
+/**
+ * How `GET /api/v1/orders` sorts. `createdAt` order is UUIDv7 `id` order,
+ * so the keyset walks `id`.
+ */
+export const OrderSort = {
+  NewestFirst: '-createdAt',
+  OldestFirst: 'createdAt',
+} as const;
+export type OrderSort = (typeof OrderSort)[keyof typeof OrderSort];
+
+/** The direction of the `id` keyset for each `sort` value. */
+export const orderSortDirection = {
+  [OrderSort.NewestFirst]: SortDirection.Desc,
+  [OrderSort.OldestFirst]: SortDirection.Asc,
+} as const satisfies Record<OrderSort, SortDirection>;
+
+/**
+ * `GET /api/v1/orders` query parameters. Strict: an unknown parameter is a
+ * `400`, not silently ignored.
+ */
+export const listOrdersQuerySchema = z
+  .strictObject({
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(20)
+      .describe('How many Orders a page holds.'),
+    cursor: cursorParamSchema
+      .optional()
+      .describe(
+        'The `nextCursor` of the previous page. Opaque: pass it back as it came. The filters are not in it, so send them again.',
+      ),
+    // Repeatable: `?status=paid&status=shipped`. One value arrives as a
+    // string, several as an array.
+    status: z
+      .preprocess((value) => [value].flat(), z.array(z.enum(OrderStatus)))
+      .optional()
+      .describe(
+        'Only Orders in any of these statuses. Repeat it: `?status=paid&status=shipped`.',
+      ),
+    // A single value: a repeated `customerId` arrives as an array and fails.
+    customerId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Only this Customer's Orders. A Customer always sees only their own, and another Customer's id is `403`.",
+      ),
+    // No `.default()`: an absent `sort` must be told apart from one that
+    // contradicts the cursor. Absent means `-createdAt`, or the cursor's
+    // direction.
+    sort: z
+      .enum(OrderSort)
+      .optional()
+      .describe(
+        '`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given.',
+      ),
+  })
+  .superRefine(({ cursor, sort }, context) => {
+    if (
+      cursor !== undefined &&
+      sort !== undefined &&
+      orderSortDirection[sort] !== cursor.dir
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'sort does not match the direction of the cursor',
+        path: ['sort'],
+      });
+    }
+  });
+export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+
+/** `GET /api/v1/orders`: one page of Orders. */
+export const orderPageSchema = z.object({
+  items: z.array(orderSchema),
+  nextCursor: z
+    .string()
+    .nullable()
+    .describe('The `cursor` of the next page; `null` on the last page.'),
+});
+export type OrderPage = z.infer<typeof orderPageSchema>;

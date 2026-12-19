@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { LightMyRequestResponse } from 'fastify';
 import { Client } from 'pg';
 import {
   afterAll,
@@ -10,8 +11,15 @@ import {
   it,
 } from 'vitest';
 import { Role } from '../src/auth/role.js';
+import { OrderStatus } from '../src/orders/domain/order-status.js';
 import { createTestApp } from './support/app.js';
-import { getOrder, placeOrder, truncateOrders } from './support/orders.js';
+import {
+  getOrder,
+  listOrders,
+  placeOrder,
+  setOrderStatus,
+  truncateOrders,
+} from './support/orders.js';
 import { bearer, tokenFor } from './support/tokens.js';
 
 const UUID_V7 =
@@ -367,6 +375,355 @@ describe('Orders', () => {
         detail: 'The request has invalid parameters.',
         instance: '/api/v1/orders/not-a-uuid',
         errors: [{ parameter: 'id', detail: 'Invalid UUID' }],
+      });
+    });
+  });
+
+  describe('listing Orders', () => {
+    /** Places an Order with one Order Item as `authorization`; returns its id. */
+    async function placeAs(authorization: string): Promise<string> {
+      const response = await placeOrder(app, authorization, {
+        items: [{ productId: 'p-espresso', quantity: 1 }],
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json<{ id: string }>().id;
+    }
+
+    /** The ids of the Orders on a listed page, in order. */
+    function idsOf(response: LightMyRequestResponse): string[] {
+      return response
+        .json<{ items: { id: string }[] }>()
+        .items.map((order) => order.id);
+    }
+
+    it('shows a Customer only their own Orders, newest first', async () => {
+      const first = await placeAs(customer);
+      await placeAs(otherCustomer);
+      const second = await placeAs(customer);
+
+      const response = await listOrders(app, customer);
+
+      expect(response.statusCode).toBe(200);
+      const body = response.json<{ items: { id: string }[] }>();
+      expect(body).toEqual({
+        items: [
+          (await getOrder(app, customer, second)).json(),
+          (await getOrder(app, customer, first)).json(),
+        ],
+        nextCursor: null,
+      });
+    });
+
+    it('answers 403 when a Customer filters by another Customer', async () => {
+      const response = await listOrders(app, customer, 'customerId=u-2');
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({
+        type: 'https://orders.example/problems/forbidden',
+        status: 403,
+        instance: '/api/v1/orders?customerId=u-2',
+      });
+    });
+
+    it('lets a Customer filter by their own id', async () => {
+      const own = await placeAs(customer);
+      await placeAs(otherCustomer);
+
+      const response = await listOrders(app, customer, 'customerId=u-1');
+
+      expect(response.statusCode).toBe(200);
+      expect(idsOf(response)).toEqual([own]);
+    });
+
+    it('lets a Customer filter their own Orders by status', async () => {
+      const paid = await placeAs(customer);
+      await placeAs(customer);
+      const othersPaid = await placeAs(otherCustomer);
+      await setOrderStatus(paid, OrderStatus.Paid);
+      await setOrderStatus(othersPaid, OrderStatus.Paid);
+
+      const response = await listOrders(app, customer, 'status=paid');
+
+      expect(response.statusCode).toBe(200);
+      expect(idsOf(response)).toEqual([paid]);
+    });
+
+    it("lists every Customer's Orders to Staff, and filters them by Customer", async () => {
+      const first = await placeAs(customer);
+      const second = await placeAs(otherCustomer);
+      const third = await placeAs(customer);
+
+      const all = await listOrders(app, staff);
+      const filtered = await listOrders(app, staff, 'customerId=u-2');
+
+      expect(idsOf(all)).toEqual([third, second, first]);
+      expect(filtered.statusCode).toBe(200);
+      expect(idsOf(filtered)).toEqual([second]);
+    });
+
+    it('lets Staff filter by a repeated status', async () => {
+      const pending = await placeAs(customer);
+      const paid = await placeAs(customer);
+      const shipped = await placeAs(otherCustomer);
+      await setOrderStatus(paid, OrderStatus.Paid);
+      await setOrderStatus(shipped, OrderStatus.Shipped);
+
+      const both = await listOrders(app, staff, 'status=paid&status=shipped');
+      const one = await listOrders(app, staff, 'status=pending');
+
+      expect(both.statusCode).toBe(200);
+      expect(idsOf(both)).toEqual([shipped, paid]);
+      expect(idsOf(one)).toEqual([pending]);
+    });
+
+    it('lets Staff combine the status and Customer filters', async () => {
+      const paidByOne = await placeAs(customer);
+      await placeAs(customer);
+      const paidByOther = await placeAs(otherCustomer);
+      await setOrderStatus(paidByOne, OrderStatus.Paid);
+      await setOrderStatus(paidByOther, OrderStatus.Paid);
+
+      const response = await listOrders(
+        app,
+        staff,
+        'status=paid&customerId=u-1',
+      );
+
+      expect(idsOf(response)).toEqual([paidByOne]);
+    });
+
+    it('sorts newest first by default and on sort=-createdAt, oldest first on sort=createdAt', async () => {
+      const first = await placeAs(customer);
+      const second = await placeAs(customer);
+      const third = await placeAs(customer);
+
+      const byDefault = await listOrders(app, staff);
+      const newestFirst = await listOrders(app, staff, 'sort=-createdAt');
+      const oldestFirst = await listOrders(app, staff, 'sort=createdAt');
+
+      expect(idsOf(byDefault)).toEqual([third, second, first]);
+      expect(idsOf(newestFirst)).toEqual([third, second, first]);
+      expect(oldestFirst.statusCode).toBe(200);
+      expect(idsOf(oldestFirst)).toEqual([first, second, third]);
+    });
+
+    describe('page by page', () => {
+      interface Page {
+        items: { id: string }[];
+        nextCursor: string | null;
+      }
+
+      /** The ids of the Orders on a page, in order. */
+      function idsOn({ items }: Page): string[] {
+        return items.map((order) => order.id);
+      }
+
+      /** Places `count` Orders as `customer`, one after another; oldest first. */
+      async function placeMany(count: number): Promise<string[]> {
+        const ids: string[] = [];
+        for (let index = 0; index < count; index++) {
+          ids.push(await placeAs(customer));
+        }
+        return ids;
+      }
+
+      async function page(query: string): Promise<Page> {
+        const response = await listOrders(app, staff, query);
+        expect(response.statusCode).toBe(200);
+        return response.json<Page>();
+      }
+
+      it('pages newest first until nextCursor is null, the full last page included', async () => {
+        const ids = await placeMany(4);
+
+        const first = await page('limit=2');
+        const second = await page(`limit=2&cursor=${String(first.nextCursor)}`);
+
+        expect(idsOn(first)).toEqual([ids[3], ids[2]]);
+        expect(first.nextCursor).toEqual(expect.any(String));
+        expect(idsOn(second)).toEqual([ids[1], ids[0]]);
+        expect(second.nextCursor).toBeNull();
+      });
+
+      it('pages oldest first, carrying the direction in the cursor', async () => {
+        const ids = await placeMany(3);
+
+        const first = await page('limit=2&sort=createdAt');
+        // No `sort` on the next page: the cursor knows the direction.
+        const second = await page(`limit=2&cursor=${String(first.nextCursor)}`);
+
+        expect(idsOn(first)).toEqual([ids[0], ids[1]]);
+        expect(second).toEqual({
+          items: [expect.objectContaining({ id: ids[2] })],
+          nextCursor: null,
+        });
+      });
+
+      it('keeps pages stable while new Orders arrive', async () => {
+        const ids = await placeMany(4);
+
+        const newest = await page('limit=2');
+        const oldest = await page('limit=2&sort=createdAt');
+        const arrived = await placeAs(otherCustomer);
+        const newestNext = await page(
+          `limit=2&cursor=${String(newest.nextCursor)}`,
+        );
+        const oldestNext = await page(
+          `limit=2&cursor=${String(oldest.nextCursor)}`,
+        );
+
+        // Newest first: the new Order is before the cursor, so it neither
+        // shifts nor repeats the older pages.
+        expect(idsOn(newestNext)).toEqual([ids[1], ids[0]]);
+        expect(newestNext.nextCursor).toBeNull();
+        // Oldest first: the new Order joins the end of the walk.
+        expect(idsOn(oldestNext)).toEqual([ids[2], ids[3]]);
+        const last = await page(
+          `limit=2&cursor=${String(oldestNext.nextCursor)}`,
+        );
+        expect(idsOn(last)).toEqual([arrived]);
+        expect(last.nextCursor).toBeNull();
+      });
+
+      it('returns 20 Orders per page by default', async () => {
+        await placeMany(21);
+
+        const first = await page('');
+        const second = await page(`cursor=${String(first.nextCursor)}`);
+
+        expect(first.items).toHaveLength(20);
+        expect(second.items).toHaveLength(1);
+        expect(second.nextCursor).toBeNull();
+      });
+    });
+
+    describe('answers 400 naming each invalid query parameter', () => {
+      /** base64url JSON, shaped like a cursor or not. */
+      function cursorOf(value: unknown): string {
+        return Buffer.from(JSON.stringify(value)).toString('base64url');
+      }
+      const ascending = cursorOf({
+        id: '019b3a4e-0000-7000-8000-000000000000',
+        dir: 'asc',
+      });
+
+      it.each([
+        [
+          'limit=abc',
+          [
+            {
+              parameter: 'limit',
+              detail: 'Invalid input: expected number, received NaN',
+            },
+          ],
+        ],
+        [
+          'limit=',
+          [
+            {
+              parameter: 'limit',
+              detail: 'Too small: expected number to be >=1',
+            },
+          ],
+        ],
+        [
+          'limit=101',
+          [
+            {
+              parameter: 'limit',
+              detail: 'Too big: expected number to be <=100',
+            },
+          ],
+        ],
+        [
+          'limit=1.5',
+          [
+            {
+              parameter: 'limit',
+              detail: 'Invalid input: expected int, received number',
+            },
+          ],
+        ],
+        [
+          'sort=price',
+          [
+            {
+              parameter: 'sort',
+              detail:
+                'Invalid option: expected one of "-createdAt"|"createdAt"',
+            },
+          ],
+        ],
+        [
+          'status=lost',
+          [
+            {
+              parameter: 'status',
+              detail:
+                'Invalid option: expected one of "pending"|"paid"|"shipped"|"delivered"|"cancelled"',
+            },
+          ],
+        ],
+        [
+          'customerId=u-1&customerId=u-2',
+          [
+            {
+              parameter: 'customerId',
+              detail: 'Invalid input: expected string, received array',
+            },
+          ],
+        ],
+        ['page=2', [{ parameter: 'page', detail: 'Unrecognized key: "page"' }]],
+        [
+          'cursor=not!base64',
+          [{ parameter: 'cursor', detail: 'Invalid base64url-encoded string' }],
+        ],
+        [
+          `cursor=${Buffer.from('not json').toString('base64url')}`,
+          [{ parameter: 'cursor', detail: 'Invalid cursor' }],
+        ],
+        [
+          `cursor=${cursorOf({ id: 'not-a-uuid', dir: 'asc' })}`,
+          [{ parameter: 'cursor', detail: 'Invalid cursor' }],
+        ],
+        [
+          `cursor=${cursorOf({ id: '019b3a4e-0000-7000-8000-000000000000', dir: 'up' })}`,
+          [{ parameter: 'cursor', detail: 'Invalid cursor' }],
+        ],
+        [
+          `cursor=${ascending}&sort=-createdAt`,
+          [
+            {
+              parameter: 'sort',
+              detail: 'sort does not match the direction of the cursor',
+            },
+          ],
+        ],
+      ])('for %s', async (query, errors) => {
+        const response = await listOrders(app, staff, query);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.headers['content-type']).toMatch(
+          /^application\/problem\+json/,
+        );
+        expect(response.json()).toEqual({
+          type: 'https://orders.example/problems/bad-request',
+          title: 'Bad Request',
+          status: 400,
+          detail: 'The request has invalid parameters.',
+          instance: `/api/v1/orders?${query}`,
+          errors,
+        });
+      });
+
+      it('accepts a sort that matches the cursor', async () => {
+        const response = await listOrders(
+          app,
+          staff,
+          `cursor=${ascending}&sort=createdAt`,
+        );
+
+        expect(response.statusCode).toBe(200);
       });
     });
   });
