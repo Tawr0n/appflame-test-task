@@ -545,6 +545,7 @@ describe('Orders', () => {
       ['ship', 'paid'],
       ['deliver', 'shipped'],
       ['cancel', 'pending'],
+      ['cancel', 'paid'],
     ] as const)(
       "answers 404 when a Customer tries to %s another Customer's %s Order",
       async (action, status) => {
