@@ -11,10 +11,20 @@ See `TASK.md` for the full brief.
   `docs`, `style`, `test`, `refactor`, `chore`, `build`, `ci`.
 - English, imperative mood, no trailing period, at most 72 characters.
 - The body explains _why_, not what.
-- One commit per pull request by default. Split only when a part must be
-  reverted on its own.
-- PRs are squash-merged, so the PR title becomes the commit subject on
-  `main` and follows the same subject format.
+- A pull request holds one logical change and stays small. Split a large
+  feature into several pull requests rather than one large commit.
+- The author picks the merge method and names it in the PR body as
+  `Merge: squash` or `Merge: rebase`. Merge commits are not used.
+  - **Squash** when the PR is one change and its commits are only work
+    history (review fixes, lint fixes). The PR title becomes the commit
+    subject on `main` and follows the same subject format.
+  - **Rebase** when the PR holds several steps that each make sense, and
+    could be reverted, on their own. Every commit then follows this
+    convention and passes the tests by itself
+    (`git rebase -x 'pnpm test' origin/main`). Review fixes are folded into
+    the commit they fix (`git commit --fixup <sha>`, then
+    `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/main`), never
+    added on top.
 - Commits made with AI help end with a `Co-Authored-By: Claude …` trailer.
 - History before this rule is left as-is; never rewrite it.
 - Every change reaches `main` through a pull request, docs and ADRs
