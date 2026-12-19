@@ -49,6 +49,7 @@ export async function tokenFor(
     .sign(key);
 }
 
-export function bearer(token: string): { authorization: string } {
-  return { authorization: `Bearer ${token}` };
+/** The `Authorization` header value for a token. */
+export function bearer(token: string): string {
+  return `Bearer ${token}`;
 }

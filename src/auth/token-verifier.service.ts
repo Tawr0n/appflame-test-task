@@ -7,7 +7,8 @@ import {
 } from 'jose';
 import { z } from 'zod';
 import { ENV, type Env } from '../config/env.js';
-import { type AuthUser, Role } from './role.js';
+import type { AuthUser } from './auth-user.js';
+import { Role } from './role.js';
 
 /** DI token for the JWKS that verifies identity tokens. */
 export const AUTH_JWKS = Symbol('AUTH_JWKS');
@@ -34,7 +35,7 @@ export class InvalidTokenError extends Error {}
  * (ADR 0008).
  */
 @Injectable()
-export class TokenVerifier {
+export class TokenVerifierService {
   private readonly getKey: JWTVerifyGetKey;
   private readonly maxLifetimeSeconds: number;
 

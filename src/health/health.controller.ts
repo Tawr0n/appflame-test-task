@@ -4,7 +4,7 @@ import {
   ServiceUnavailableException,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
-import { Public } from '../auth/decorators.js';
+import { Public } from '../auth/public.decorator.js';
 import { HealthService } from './health.service.js';
 
 interface HealthStatus {

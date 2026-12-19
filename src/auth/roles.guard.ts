@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
-import { ROLES } from './decorators.js';
+import { ROLES } from './roles.decorator.js';
 import type { Role } from './role.js';
 
 /**

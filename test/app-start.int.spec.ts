@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
+import { createApp } from '../src/create-app.js';
 import { createTestApp } from './support/app.js';
 import { testJwks } from './support/tokens.js';
 
@@ -33,5 +34,18 @@ describe('app start', () => {
     await expect(createTestApp({ AUTH_DEV_KEYS: 'yes' })).rejects.toThrow(
       /AUTH_DEV_KEYS/,
     );
+  });
+
+  it('fails when AUTH_JWKS_FILE cannot be read and names the variable', async () => {
+    // No `jwks` option, so the app reads the file as in production.
+    await expect(
+      createApp({
+        DATABASE_URL: inject('databaseUrl'),
+        LOG_LEVEL: 'silent',
+        AUTH_JWKS_FILE: '/no/such/jwks.json',
+        AUTH_ISSUER: 'https://monolith.test',
+        AUTH_AUDIENCE: 'orders',
+      }),
+    ).rejects.toThrow(/AUTH_JWKS_FILE \/no\/such\/jwks\.json/);
   });
 });

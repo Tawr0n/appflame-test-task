@@ -1,7 +1,9 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { Role } from '../src/auth/role.js';
 import { runSeed } from '../src/db/seed.js';
 import { createTestApp } from './support/app.js';
+import { getCatalog } from './support/catalog.js';
 import { bearer, tokenFor } from './support/tokens.js';
 
 const SEEDED_CATALOG = [
@@ -38,27 +40,13 @@ describe('Catalog', () => {
     await app.close();
   });
 
-  it('lists the seeded Products to a Customer', async () => {
-    const token = await tokenFor({ sub: 'u-customer', role: 'customer' });
+  it.each([
+    ['a Customer', Role.Customer],
+    ['Staff', Role.Staff],
+  ])('lists the seeded Products to %s', async (_caller, role) => {
+    const token = await tokenFor({ sub: 'u-1', role });
 
-    const response = await app.inject({
-      method: 'GET',
-      url: '/api/v1/products',
-      headers: bearer(token),
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ items: SEEDED_CATALOG });
-  });
-
-  it('lists the seeded Products to Staff', async () => {
-    const token = await tokenFor({ sub: 'u-staff', role: 'staff' });
-
-    const response = await app.inject({
-      method: 'GET',
-      url: '/api/v1/products',
-      headers: bearer(token),
-    });
+    const response = await getCatalog(app, bearer(token));
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ items: SEEDED_CATALOG });
@@ -68,12 +56,8 @@ describe('Catalog', () => {
     // `globalSetup` has already seeded once.
     const inserted = await runSeed(inject('databaseUrl'));
 
-    const token = await tokenFor({ sub: 'u-customer', role: 'customer' });
-    const response = await app.inject({
-      method: 'GET',
-      url: '/api/v1/products',
-      headers: bearer(token),
-    });
+    const token = await tokenFor({ sub: 'u-1', role: Role.Customer });
+    const response = await getCatalog(app, bearer(token));
 
     expect(inserted).toBe(0);
     expect(response.json()).toEqual({ items: SEEDED_CATALOG });

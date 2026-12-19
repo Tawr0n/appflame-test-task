@@ -3,12 +3,15 @@ import {
   type ExecutionContext,
   Injectable,
   Logger,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { FastifyReply, FastifyRequest } from 'fastify';
-import { IS_PUBLIC } from './decorators.js';
-import { TokenVerifier } from './token-verifier.js';
+import type { FastifyRequest } from 'fastify';
+import { UnauthorizedChallengeException } from '../common/challenge.exception.js';
+import { IS_PUBLIC } from './public.decorator.js';
+import {
+  InvalidTokenError,
+  TokenVerifierService,
+} from './token-verifier.service.js';
 
 const REALM = 'Bearer realm="orders"';
 // One `detail` for every reason, so a client cannot probe which check
@@ -27,7 +30,7 @@ export class AuthGuard implements CanActivate {
 
   constructor(
     private readonly reflector: Reflector,
-    private readonly verifier: TokenVerifier,
+    private readonly verifier: TokenVerifierService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,29 +42,30 @@ export class AuthGuard implements CanActivate {
       return true;
     }
 
-    const http = context.switchToHttp();
-    const request = http.getRequest<FastifyRequest>();
-    const reply = http.getResponse<FastifyReply>();
+    const request = context.switchToHttp().getRequest<FastifyRequest>();
 
     const header = request.headers.authorization;
     // RFC 6750 §3.1: a request without credentials gets no error code.
     if (header === undefined) {
       this.logger.log('Rejected a request without a token');
-      void reply.header('www-authenticate', REALM);
-      throw new UnauthorizedException(UNAUTHORIZED_DETAIL);
+      throw new UnauthorizedChallengeException(REALM, UNAUTHORIZED_DETAIL);
     }
 
     try {
       const token = BEARER_PATTERN.exec(header)?.groups?.token;
       if (token === undefined) {
-        throw new Error('The Authorization header is not a bearer token');
+        throw new InvalidTokenError(
+          'The Authorization header is not a bearer token',
+        );
       }
       request.user = await this.verifier.verify(token);
       return true;
     } catch (error) {
       this.logger.log(`Rejected a token: ${String(error)}`);
-      void reply.header('www-authenticate', `${REALM}, error="invalid_token"`);
-      throw new UnauthorizedException(UNAUTHORIZED_DETAIL);
+      throw new UnauthorizedChallengeException(
+        `${REALM}, error="invalid_token"`,
+        UNAUTHORIZED_DETAIL,
+      );
     }
   }
 }
