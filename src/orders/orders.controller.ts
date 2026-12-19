@@ -29,8 +29,8 @@ import { OrderAction } from './domain/transitions.js';
 const ORDERS_PATH = '/api/v1/orders';
 
 /**
- * The responses every transition endpoint shares (ADR 0006), with the
- * wording of its own `200`, `403` and `409`.
+ * The documented responses of a transition endpoint: the `400` and `404`
+ * they all share, and each one's own `200`, `403` and `409` (ADR 0006).
  */
 function ApiTransition(docs: {
   ok: string;
@@ -139,7 +139,7 @@ export class OrdersController {
     @CurrentUser() caller: AuthUser,
     @Param('id', { schema: orderIdSchema }) id: string,
   ): Promise<Order> {
-    return this.orders.act(caller, id, OrderAction.Pay);
+    return this.orders.transition(caller, id, OrderAction.Pay);
   }
 
   @Post(':id/ship')
@@ -152,7 +152,7 @@ export class OrdersController {
     @CurrentUser() caller: AuthUser,
     @Param('id', { schema: orderIdSchema }) id: string,
   ): Promise<Order> {
-    return this.orders.act(caller, id, OrderAction.Ship);
+    return this.orders.transition(caller, id, OrderAction.Ship);
   }
 
   @Post(':id/deliver')
@@ -165,7 +165,7 @@ export class OrdersController {
     @CurrentUser() caller: AuthUser,
     @Param('id', { schema: orderIdSchema }) id: string,
   ): Promise<Order> {
-    return this.orders.act(caller, id, OrderAction.Deliver);
+    return this.orders.transition(caller, id, OrderAction.Deliver);
   }
 
   @Post(':id/cancel')
@@ -179,6 +179,6 @@ export class OrdersController {
     @CurrentUser() caller: AuthUser,
     @Param('id', { schema: orderIdSchema }) id: string,
   ): Promise<Order> {
-    return this.orders.act(caller, id, OrderAction.Cancel);
+    return this.orders.transition(caller, id, OrderAction.Cancel);
   }
 }

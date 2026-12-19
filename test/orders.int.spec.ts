@@ -10,6 +10,9 @@ import {
   it,
 } from 'vitest';
 import { Role } from '../src/auth/role.js';
+import type { OrderStatus } from '../src/orders/domain/order-status.js';
+import type { OrderAction } from '../src/orders/domain/transitions.js';
+import { waitForLockWaiters } from './support/db.js';
 import { createTestApp } from './support/app.js';
 import {
   actOnOrder,
@@ -22,6 +25,8 @@ import { bearer, tokenFor } from './support/tokens.js';
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** A well-formed Order id that no Order has. */
+const MISSING_ORDER_ID = '019b3a4e-0000-7000-8000-000000000000';
 
 describe('Orders', () => {
   let app: NestFastifyApplication;
@@ -349,11 +354,7 @@ describe('Orders', () => {
     });
 
     it('answers 404 for an Order that does not exist', async () => {
-      const response = await getOrder(
-        app,
-        staff,
-        '019b3a4e-0000-7000-8000-000000000000',
-      );
+      const response = await getOrder(app, staff, MISSING_ORDER_ID);
 
       expect(response.statusCode).toBe(404);
     });
@@ -377,11 +378,8 @@ describe('Orders', () => {
   });
 
   describe('moving an Order through its lifecycle', () => {
-    type Action = 'pay' | 'ship' | 'deliver' | 'cancel';
-    type Status = 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled';
-
     /** The Staff actions that bring a new Order to each status. */
-    const PATH_TO: Record<Status, Action[]> = {
+    const PATH_TO: Record<OrderStatus, OrderAction[]> = {
       pending: [],
       paid: ['pay'],
       shipped: ['pay', 'ship'],
@@ -390,7 +388,7 @@ describe('Orders', () => {
     };
 
     /** Places an Order as `customer` and has Staff move it to `status`. */
-    async function orderIn(status: Status): Promise<{ id: string }> {
+    async function orderIn(status: OrderStatus): Promise<{ id: string }> {
       let order = await placedOrder();
       for (const action of PATH_TO[status]) {
         const response = await actOnOrder(app, staff, order.id, action);
@@ -400,53 +398,28 @@ describe('Orders', () => {
       return order;
     }
 
-    it('lets Staff pay a Pending Order', async () => {
-      const placed = await placedOrder();
+    it.each([
+      ['pay', 'a Pending', 'pending', 'paid', 'paidAt'],
+      ['ship', 'a Paid', 'paid', 'shipped', 'shippedAt'],
+      ['deliver', 'a Shipped', 'shipped', 'delivered', 'deliveredAt'],
+    ] as const)(
+      'lets Staff %s %s Order, recording when',
+      async (action, _what, from, to, reachedAt) => {
+        const before = await orderIn(from);
 
-      const response = await actOnOrder(app, staff, placed.id, 'pay');
+        const response = await actOnOrder(app, staff, before.id, action);
 
-      expect(response.statusCode).toBe(200);
-      const order = response.json<{ paidAt: string }>();
-      expect(order.paidAt).toMatch(ISO_UTC);
-      expect(order).toEqual({
-        ...placed,
-        status: 'paid',
-        paidAt: order.paidAt,
-        updatedAt: order.paidAt,
-      });
-    });
-
-    it('lets Staff ship a Paid Order', async () => {
-      const paid = await orderIn('paid');
-
-      const response = await actOnOrder(app, staff, paid.id, 'ship');
-
-      expect(response.statusCode).toBe(200);
-      const order = response.json<{ shippedAt: string }>();
-      expect(order.shippedAt).toMatch(ISO_UTC);
-      expect(order).toEqual({
-        ...paid,
-        status: 'shipped',
-        shippedAt: order.shippedAt,
-        updatedAt: order.shippedAt,
-      });
-    });
-
-    it('lets Staff deliver a Shipped Order', async () => {
-      const shipped = await orderIn('shipped');
-
-      const response = await actOnOrder(app, staff, shipped.id, 'deliver');
-
-      expect(response.statusCode).toBe(200);
-      const order = response.json<{ deliveredAt: string }>();
-      expect(order.deliveredAt).toMatch(ISO_UTC);
-      expect(order).toEqual({
-        ...shipped,
-        status: 'delivered',
-        deliveredAt: order.deliveredAt,
-        updatedAt: order.deliveredAt,
-      });
-    });
+        expect(response.statusCode).toBe(200);
+        const order = response.json<Record<typeof reachedAt, string>>();
+        expect(order[reachedAt]).toMatch(ISO_UTC);
+        expect(order).toEqual({
+          ...before,
+          status: to,
+          [reachedAt]: order[reachedAt],
+          updatedAt: order[reachedAt],
+        });
+      },
+    );
 
     it.each([
       ['a Customer', 'their own Pending', 'pending', 'customer'],
@@ -570,12 +543,7 @@ describe('Orders', () => {
     it.each(['pay', 'ship', 'deliver', 'cancel'] as const)(
       'answers 404 to %s on an Order that does not exist',
       async (action) => {
-        const response = await actOnOrder(
-          app,
-          staff,
-          '019b3a4e-0000-7000-8000-000000000000',
-          action,
-        );
+        const response = await actOnOrder(app, staff, MISSING_ORDER_ID, action);
 
         expect(response.statusCode).toBe(404);
       },
@@ -667,28 +635,3 @@ describe('Order storage', () => {
     }
   });
 });
-
-/**
- * Waits until `count` other sessions are blocked on a lock, such as the
- * row lock `client` holds. Fails after 5 s.
- */
-async function waitForLockWaiters(client: Client, count: number) {
-  const deadline = Date.now() + 5000;
-  for (;;) {
-    // Inside a transaction, statistics views keep their first snapshot.
-    await client.query('SELECT pg_stat_clear_snapshot()');
-    const { rows } = await client.query<{ waiting: number }>(
-      `SELECT count(*)::int AS waiting FROM pg_stat_activity
-       WHERE datname = current_database()
-         AND wait_event_type = 'Lock'
-         AND pid <> pg_backend_pid()`,
-    );
-    if ((rows[0]?.waiting ?? 0) >= count) {
-      return;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`Timed out waiting for ${String(count)} lock waiters`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}

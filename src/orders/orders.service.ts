@@ -8,7 +8,7 @@ import type { AuthUser } from '../auth/auth-user.js';
 import { Role } from '../auth/role.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { type Money, toMoney } from '../common/money.js';
-import { CancelledBy } from './domain/order-status.js';
+import { CancelledBy, OrderStatus } from './domain/order-status.js';
 import { itemTotal, orderTotal } from './domain/totals.js';
 import { decideTransition, OrderAction } from './domain/transitions.js';
 import type { Order, PlaceOrderBody } from './orders.schemas.js';
@@ -16,6 +16,7 @@ import {
   type NewOrderItem,
   type OrderRow,
   OrdersRepository,
+  type StatusChange,
 } from './orders.repository.js';
 import { UnknownProductsException } from './unknown-products.exception.js';
 
@@ -70,10 +71,7 @@ export class OrdersService {
     return toOrder(row);
   }
 
-  /**
-   * One Order. A Customer sees only their own: another Customer's Order is
-   * `404`, as if it did not exist, so ids of others cannot be probed.
-   */
+  /** One Order, if the caller may see it (see `findVisible`). */
   async get(caller: AuthUser, id: string): Promise<Order> {
     return toOrder(await this.findVisible(caller, id));
   }
@@ -83,31 +81,37 @@ export class OrdersService {
    * (`404`), ask the transition table (`409` / `403`), then change the
    * status only if it is still the one read (`409` if not).
    */
-  async act(caller: AuthUser, id: string, action: OrderAction): Promise<Order> {
+  async transition(
+    caller: AuthUser,
+    id: string,
+    action: OrderAction,
+  ): Promise<Order> {
     const row = await this.findVisible(caller, id);
 
+    const status = STATUS_NAME[row.status];
+    const done = ACTION_DONE[action];
     const decision = decideTransition(row.status, action, caller.role);
     if (decision.outcome === 'not-allowed') {
-      throw new ConflictException(
-        `An Order that is ${row.status} cannot ${action}.`,
-      );
+      throw new ConflictException(`A ${status} Order cannot be ${done}.`);
     }
     if (decision.outcome === 'forbidden') {
       throw new ForbiddenException(
-        `Your role does not allow ${action} on a ${row.status} Order.`,
+        `Your role does not allow a ${status} Order to be ${done}.`,
       );
     }
 
-    const updated = await this.orders.changeStatus(id, {
-      from: row.status,
-      to: decision.to,
-      ...(action === OrderAction.Cancel && {
-        cancelledBy: CANCELLED_BY[caller.role],
-      }),
-    });
+    const change: StatusChange =
+      decision.to === OrderStatus.Cancelled
+        ? {
+            from: row.status,
+            to: decision.to,
+            cancelledBy: CANCELLED_BY[caller.role],
+          }
+        : { from: row.status, to: decision.to };
+    const updated = await this.orders.changeStatus(id, change);
     if (updated === undefined) {
       throw new ConflictException(
-        `The Order changed status while ${action} was in progress.`,
+        `The Order changed status before it could be ${done}.`,
       );
     }
     // Order Items are immutable once placed, so those read above are current.
@@ -130,6 +134,23 @@ export class OrdersService {
     return row;
   }
 }
+
+/** Each status as GLOSSARY.md writes it, for Problem Details `detail`. */
+const STATUS_NAME = {
+  [OrderStatus.Pending]: 'Pending',
+  [OrderStatus.Paid]: 'Paid',
+  [OrderStatus.Shipped]: 'Shipped',
+  [OrderStatus.Delivered]: 'Delivered',
+  [OrderStatus.Cancelled]: 'Cancelled',
+} as const satisfies Record<OrderStatus, string>;
+
+/** What each action does to an Order, as in "cannot be paid". */
+const ACTION_DONE = {
+  [OrderAction.Pay]: 'paid',
+  [OrderAction.Ship]: 'shipped',
+  [OrderAction.Deliver]: 'delivered',
+  [OrderAction.Cancel]: 'cancelled',
+} as const satisfies Record<OrderAction, string>;
 
 /** Who cancelled, from the caller's role. */
 const CANCELLED_BY = {
