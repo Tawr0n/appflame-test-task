@@ -62,7 +62,9 @@ not race its first start. `pnpm keys:dev` writes a `dev-` key pair into
 ## Getting a token
 
 Every `/api/v1` route needs a bearer token. In production the monolith's
-edge issues it; locally, mint one for the key Compose wrote:
+edge issues it; locally, mint one for the key Compose wrote. Run these from
+the repository in a second terminal, since `docker compose up` holds the
+first one (or start it with `docker compose up -d`):
 
 ```bash
 docker compose run --rm keys token --role customer --sub c-1
@@ -113,6 +115,44 @@ curl -s -X POST "http://127.0.0.1:3000/api/v1/orders/$ORDER_ID/pay" \
 are RFC 9457 problem details. The full contract is in Swagger UI at
 <http://127.0.0.1:3000/api/docs> and in the committed
 [`openapi.json`](openapi.json).
+
+The seeded Catalog holds `p-espresso`, `p-cappuccino`, `p-croissant` and
+`p-beans-1kg`; any other `productId` is `422` with `unknownProductIds`.
+
+## Trying it in Swagger UI
+
+1. Open <http://127.0.0.1:3000/api/docs> and mint a Customer token as in
+   [Getting a token](#getting-a-token).
+2. Click **Authorize**, paste the token **without** `Bearer ` (Swagger UI
+   adds it), then **Authorize** and **Close**.
+3. On `POST /api/v1/orders`, click **Try it out**, set the body to
+   `{"items":[{"productId":"p-espresso","quantity":2}]}` and click
+   **Execute**: `201` with the new Order and its `location` header.
+4. To act as Staff, click **Authorize**, then **Logout**, and paste a Staff
+   token. Call `POST /api/v1/orders/{id}/pay` with the `id` from step 3:
+   `200`, the Order is `paid`.
+
+## Who may do what
+
+An Order moves `pending` → `paid` → `shipped` → `delivered`, and can be
+`cancelled` before it ships. `delivered` and `cancelled` are final.
+
+| Action         | Customer                       | Staff                    |
+| -------------- | ------------------------------ | ------------------------ |
+| Place an Order | yes                            | no (`403`)               |
+| List and read  | own Orders only                | every Order              |
+| `pay`          | no (`403` on a Pending Order)  | from `pending`           |
+| `ship`         | no (`403` on a Paid Order)     | from `paid`              |
+| `deliver`      | no (`403` on a Shipped Order)  | from `shipped`           |
+| `cancel`       | own Order, from `pending` only | from `pending` or `paid` |
+
+The other answers you will see:
+
+- `409`: the action is not allowed from the Order's current status, for
+  either role, such as paying a Paid Order or cancelling a Delivered one.
+- `404`: a Customer asked for another Customer's Order. The service does not
+  say whether it exists.
+- `403`: a Customer filtered `GET /api/v1/orders` by another `customerId`.
 
 ## Tests and checks
 
