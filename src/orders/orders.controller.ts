@@ -10,7 +10,11 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+} from '@nestjs/swagger';
 import type { FastifyReply } from 'fastify';
 import type { AuthUser } from '../auth/auth-user.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -38,12 +42,15 @@ const ORDERS_PATH = '/api/v1/orders';
  * they all share, and each one's own `200`, `403` and `409` (ADR 0006).
  */
 function ApiTransition(docs: {
+  summary: string;
+  description: string;
   ok: string;
   forbidden: string;
   conflict: string;
 }): MethodDecorator {
   return applyDecorators(
     HttpCode(HttpStatus.OK),
+    ApiOperation({ summary: docs.summary, description: docs.description }),
     ApiProblemResponse(
       HttpStatus.BAD_REQUEST,
       'The id is not a UUID.',
@@ -70,6 +77,11 @@ export class OrdersController {
 
   @Post()
   @Roles(Role.Customer)
+  @ApiOperation({
+    summary: 'Place an Order (Customer)',
+    description:
+      'Prices and Product names come from the Catalog, not the body. The Order starts Pending and belongs to the Customer in the token.',
+  })
   @ApiProblemResponse(
     HttpStatus.BAD_REQUEST,
     'The body is not valid JSON.',
@@ -113,6 +125,11 @@ export class OrdersController {
   }
 
   @Get()
+  @ApiOperation({
+    summary: 'List Orders',
+    description:
+      'A Customer lists only their own Orders; Staff lists every Order and may filter by `customerId`.',
+  })
   @ApiProblemResponse(
     HttpStatus.BAD_REQUEST,
     'A query parameter is invalid or unknown, the cursor is malformed, or `sort` contradicts the cursor.',
@@ -136,6 +153,7 @@ export class OrdersController {
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Read an Order' })
   @ApiProblemResponse(
     HttpStatus.BAD_REQUEST,
     'The id is not a UUID.',
@@ -159,6 +177,8 @@ export class OrdersController {
 
   @Post(':id/pay')
   @ApiTransition({
+    summary: 'Pay a Pending Order (Staff)',
+    description: 'Moves a Pending Order to Paid. Only Staff may pay.',
     ok: 'The Order, now Paid.',
     forbidden: 'Only Staff pays an Order.',
     conflict: 'The Order is not Pending.',
@@ -172,6 +192,8 @@ export class OrdersController {
 
   @Post(':id/ship')
   @ApiTransition({
+    summary: 'Ship a Paid Order (Staff)',
+    description: 'Moves a Paid Order to Shipped. Only Staff may ship.',
     ok: 'The Order, now Shipped.',
     forbidden: 'Only Staff ships an Order.',
     conflict: 'The Order is not Paid.',
@@ -185,6 +207,9 @@ export class OrdersController {
 
   @Post(':id/deliver')
   @ApiTransition({
+    summary: 'Deliver a Shipped Order (Staff)',
+    description:
+      'Moves a Shipped Order to Delivered, which is final. Only Staff may deliver.',
     ok: 'The Order, now Delivered.',
     forbidden: 'Only Staff delivers an Order.',
     conflict: 'The Order is not Shipped.',
@@ -198,6 +223,9 @@ export class OrdersController {
 
   @Post(':id/cancel')
   @ApiTransition({
+    summary: 'Cancel a Pending or Paid Order',
+    description:
+      'A Customer cancels their own Pending Order; Staff cancels a Pending or Paid one. Cancelled is final.',
     ok: "The Order, now Cancelled, with `cancelledBy` from the caller's role.",
     forbidden:
       'A Customer cancels only a Pending Order; a Paid one only Staff.',
