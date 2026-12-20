@@ -1,0 +1,147 @@
+# appflame-test-task
+
+An orders service: a small REST API on NestJS and PostgreSQL where Customers
+place Orders from a Catalog and Staff move them through their lifecycle. This
+README covers running, testing and using it; the reasoning lives in the
+architecture note ([Українська](ARCHITECTURE.md),
+[English](ARCHITECTURE.en.md), [Español](ARCHITECTURE.es.md)) and in the
+ADRs under [`docs/adr/`](docs/adr/). The domain terms are in
+[`GLOSSARY.md`](GLOSSARY.md).
+
+## Requirements
+
+- **Docker** with Compose: enough to run the service, and needed by the tests.
+- **Node 26 and pnpm** (the version in `packageManager`, e.g. through
+  `corepack enable`): only for the host dev loop, tests and checks.
+
+TypeScript is pinned to `~6.0.3` because typescript-eslint, which runs the
+type-aware lint rules, does not support TypeScript 7 yet.
+
+## Run with Compose
+
+```bash
+docker compose up
+```
+
+This builds the image, starts Postgres, writes a `dev-` key pair, applies the
+migrations, seeds the Catalog and starts the app:
+
+- API: <http://127.0.0.1:3000/api/v1>
+- Swagger UI: <http://127.0.0.1:3000/api/docs>
+- Health: <http://127.0.0.1:3000/health/ready>
+- Postgres: `127.0.0.1:5432` (user, password and database `orders`)
+
+Both ports are bound to `127.0.0.1` only. To pick other ports, for example
+to run several git worktrees side by side, copy `.env.example` to `.env` and
+change `APP_PORT` and `DB_PORT`. Compose reads them from there.
+
+## Host dev loop
+
+Run the app on the host with watch mode, against Postgres in Docker:
+
+```bash
+cp .env.example .env
+pnpm install
+docker compose up -d postgres
+pnpm build
+pnpm db:setup
+pnpm keys:dev
+pnpm start:dev
+```
+
+`pnpm build` comes first because `db:setup` runs the compiled script from
+`dist/`. `pnpm keys:dev` writes a `dev-` key pair into `keys/` for
+`pnpm token:dev`. If you changed `DB_PORT`, change the port in `DATABASE_URL`
+too.
+
+## Getting a token
+
+Every `/api/v1` route needs a bearer token. In production the monolith's
+edge issues it; locally, mint one for the key Compose wrote:
+
+```bash
+docker compose run --rm keys token --role customer --sub c-1
+docker compose run --rm keys token --role staff --sub s-1
+```
+
+`--role` is `customer` or `staff`; `--sub` is the user id the token speaks
+for. Tokens live 1 hour. In the host dev loop, use
+`pnpm token:dev --role customer --sub c-1` instead.
+
+These keys and tokens are accepted only because `AUTH_DEV_KEYS=true`: it lets
+the service trust keys whose id starts with `dev-` and tokens that live up to
+1 hour. Never set it outside development. See
+[ADR 0008](docs/adr/0008-service-verifies-asymmetric-jwt-from-the-edge.md).
+
+## Using the API
+
+```bash
+CUSTOMER=$(docker compose run --rm keys token --role customer --sub c-1)
+STAFF=$(docker compose run --rm keys token --role staff --sub s-1)
+```
+
+List the Catalog:
+
+```bash
+curl -s http://127.0.0.1:3000/api/v1/products \
+  -H "Authorization: Bearer $CUSTOMER"
+```
+
+Place an Order as the Customer; prices come from the Catalog:
+
+```bash
+ORDER_ID=$(curl -s http://127.0.0.1:3000/api/v1/orders \
+  -H "Authorization: Bearer $CUSTOMER" \
+  -H 'Content-Type: application/json' \
+  -d '{"items":[{"productId":"p-espresso","quantity":2}]}' | jq -r .id)
+```
+
+Pay it as Staff, moving it from `pending` to `paid`:
+
+```bash
+curl -s -X POST "http://127.0.0.1:3000/api/v1/orders/$ORDER_ID/pay" \
+  -H "Authorization: Bearer $STAFF"
+```
+
+`ship`, `deliver` and `cancel` work the same way, and
+`GET /api/v1/orders` lists Orders with a cursor, filters and sorting. Errors
+are RFC 9457 problem details. The full contract is in Swagger UI at
+<http://127.0.0.1:3000/api/docs> and in the committed
+[`openapi.json`](openapi.json).
+
+## Tests and checks
+
+```bash
+pnpm test
+```
+
+Runs the unit and integration tests with coverage. The integration tests
+start their own Postgres with Testcontainers, so Docker must be running; no
+`.env` is needed.
+
+```bash
+pnpm lint
+pnpm format:check
+pnpm openapi:check
+```
+
+CI runs these too, plus `pnpm exec tsc --noEmit`. `openapi:check` fails when
+the committed `openapi.json` no longer matches the code; `pnpm openapi:export`
+rewrites it.
+
+## Scripts
+
+| Script                | What it does                                                |
+| --------------------- | ----------------------------------------------------------- |
+| `pnpm build`          | Compiles `src/` to `dist/`.                                 |
+| `pnpm start:dev`      | Runs the app in watch mode with `.env`.                     |
+| `pnpm db:migrate`     | Applies the SQL migrations in `drizzle/`.                   |
+| `pnpm db:seed`        | Seeds the Catalog; safe to run again.                       |
+| `pnpm db:setup`       | `db:migrate`, then `db:seed`.                               |
+| `pnpm keys:dev`       | Writes a `dev-` key pair into `keys/`, unless one is there. |
+| `pnpm token:dev`      | Prints a 1 h token: `--role <customer\|staff> --sub <id>`.  |
+| `pnpm test`           | Unit and integration tests with coverage (needs Docker).    |
+| `pnpm lint`           | ESLint with type-aware rules, no warnings allowed.          |
+| `pnpm format:check`   | Checks formatting with Prettier; `pnpm format` fixes it.    |
+| `pnpm openapi:export` | Builds and rewrites `openapi.json`.                         |
+| `pnpm openapi:check`  | Fails when `openapi.json` is out of date.                   |
