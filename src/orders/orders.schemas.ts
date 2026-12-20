@@ -72,8 +72,9 @@ export const orderSchema = z.object({
 export type Order = z.infer<typeof orderSchema>;
 
 /**
- * How `GET /api/v1/orders` sorts. `createdAt` order is UUIDv7 `id` order,
- * so the keyset walks `id`.
+ * How `GET /api/v1/orders` sorts. The keyset walks UUIDv7 `id`, which is
+ * insertion order: `createdAt` is the transaction's start, so two Orders
+ * placed at nearly the same moment may list with `createdAt` out of order.
  */
 export const OrderSort = {
   NewestFirst: '-createdAt',
@@ -128,7 +129,7 @@ export const listOrdersQuerySchema = z
       .enum(OrderSort)
       .optional()
       .describe(
-        '`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given.',
+        '`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given. The order is insertion order, so Orders placed within moments of each other may show `createdAt` slightly out of order. Oldest first may miss an Order committed while paging.',
       ),
   })
   .superRefine(({ cursor, sort }, context) => {

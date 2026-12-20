@@ -585,6 +585,22 @@ describe('Orders', () => {
         expect(last.nextCursor).toBeNull();
       });
 
+      it('pages through a repeated status filter', async () => {
+        const ids = await placeMany(4);
+        await setOrderStatus(ids[0] ?? '', OrderStatus.Paid);
+        await setOrderStatus(ids[1] ?? '', OrderStatus.Shipped);
+        await setOrderStatus(ids[3] ?? '', OrderStatus.Paid);
+
+        const first = await page('limit=2&status=paid&status=shipped');
+        const second = await page(
+          `limit=2&status=paid&status=shipped&cursor=${String(first.nextCursor)}`,
+        );
+
+        expect(idsOn(first)).toEqual([ids[3], ids[1]]);
+        expect(idsOn(second)).toEqual([ids[0]]);
+        expect(second.nextCursor).toBeNull();
+      });
+
       it('returns 20 Orders per page by default', async () => {
         await placeMany(21);
 

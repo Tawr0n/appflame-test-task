@@ -445,9 +445,9 @@
             "name": "sort",
             "required": false,
             "in": "query",
-            "description": "`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given.",
+            "description": "`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given. The order is insertion order, so Orders placed within moments of each other may show `createdAt` slightly out of order. Oldest first may miss an Order committed while paging.",
             "schema": {
-              "description": "`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given.",
+              "description": "`-createdAt` (newest first) when absent. With a `cursor`, it may be left out, and must match the cursor if given. The order is insertion order, so Orders placed within moments of each other may show `createdAt` slightly out of order. Oldest first may miss an Order committed while paging.",
               "type": "string",
               "enum": [
                 "-createdAt",

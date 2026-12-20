@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, inArray, lt, type SQL } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import { SortDirection } from '../common/cursor.js';
 import { type Database, DB } from '../db/db.module.js';
 import { orderItems, orders } from '../db/schema.js';
@@ -67,16 +68,19 @@ export class OrdersRepository {
 
   /**
    * Up to `range.limit` Orders matching `filter`, in `id` order (UUIDv7, so
-   * creation order), after `range.afterId`.
+   * insertion order), after `range.afterId`.
+   *
+   * Not gap-free under concurrent writes when ascending: `id` is taken at
+   * insert but seen at commit, and UUIDv7 is monotonic only within one
+   * connection, so an Order committed late with an `id` just below the
+   * cursor is never read by the next page.
    */
   async list(filter: OrderFilter, range: KeysetRange): Promise<OrderRow[]> {
     const descending = range.direction === SortDirection.Desc;
-    const conditions: SQL[] = [];
+    const byId = descending ? desc(orders.id) : asc(orders.id);
+    let conditions: SQL[] = [];
     if (filter.customerId !== undefined) {
       conditions.push(eq(orders.customerId, filter.customerId));
-    }
-    if (filter.status !== undefined) {
-      conditions.push(inArray(orders.status, filter.status));
     }
     if (range.afterId !== undefined) {
       conditions.push(
@@ -85,9 +89,35 @@ export class OrdersRepository {
           : gt(orders.id, range.afterId),
       );
     }
+    const [first, second, ...rest] = [...new Set(filter.status)];
+    if (first !== undefined && second !== undefined) {
+      // `status IN (...)` cannot read `orders_status_id_idx` in `id` order,
+      // so each page would sort every matching row. One short range scan
+      // per status, merged, keeps a page as cheap as `limit`.
+      const scan = (status: OrderStatus) =>
+        this.db
+          .select({ id: orders.id })
+          .from(orders)
+          .where(and(eq(orders.status, status), ...conditions))
+          .orderBy(byId)
+          .limit(range.limit);
+      const candidates = await unionAll(
+        scan(first),
+        scan(second),
+        ...rest.map(scan),
+      );
+      conditions = [
+        inArray(
+          orders.id,
+          candidates.map(({ id }) => id),
+        ),
+      ];
+    } else if (first !== undefined) {
+      conditions.push(eq(orders.status, first));
+    }
     return this.db.query.orders.findMany({
       where: and(...conditions),
-      orderBy: [descending ? desc(orders.id) : asc(orders.id)],
+      orderBy: [byId],
       limit: range.limit,
       with: { items: { orderBy: [asc(orderItems.id)] } },
     });
