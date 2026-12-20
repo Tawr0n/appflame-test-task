@@ -7,11 +7,19 @@ import {
 import type { AuthUser } from '../auth/auth-user.js';
 import { Role } from '../auth/role.js';
 import { CatalogService } from '../catalog/catalog.service.js';
+import { encodeCursor } from '../common/cursor.js';
 import { type Money, toMoney } from '../common/money.js';
 import { CancelledBy, OrderStatus } from './domain/order-status.js';
 import { itemTotal, orderTotal } from './domain/totals.js';
 import { decideTransition, OrderAction } from './domain/transitions.js';
-import type { Order, PlaceOrderBody } from './orders.schemas.js';
+import {
+  type ListOrdersQuery,
+  type Order,
+  type OrderPage,
+  OrderSort,
+  orderSortDirection,
+  type PlaceOrderBody,
+} from './orders.schemas.js';
 import {
   type NewOrderItem,
   type OrderRow,
@@ -132,6 +140,42 @@ export class OrdersService {
       throw new NotFoundException(`Order ${id} was not found.`);
     }
     return row;
+  }
+
+  /**
+   * A page of Orders. A Customer is always scoped to their own, and asking
+   * for another Customer's is `403`: the filter is visible in the request,
+   * so there is nothing to hide, unlike a single Order's id.
+   */
+  async list(caller: AuthUser, query: ListOrdersQuery): Promise<OrderPage> {
+    let { customerId } = query;
+    if (caller.role === Role.Customer) {
+      if (customerId !== undefined && customerId !== caller.id) {
+        throw new ForbiddenException(
+          "A Customer cannot list another Customer's Orders.",
+        );
+      }
+      customerId = caller.id;
+    }
+    // The schema has already refused a `sort` that contradicts the cursor.
+    const direction =
+      query.cursor?.dir ??
+      orderSortDirection[query.sort ?? OrderSort.NewestFirst];
+    // One extra row says whether another page follows, so the last page
+    // has `nextCursor: null` even when it is full.
+    const rows = await this.orders.list(
+      { customerId, status: query.status },
+      { direction, afterId: query.cursor?.id, limit: query.limit + 1 },
+    );
+    const items = rows.slice(0, query.limit).map(toOrder);
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        rows.length > query.limit && last !== undefined
+          ? encodeCursor({ id: last.id, dir: direction })
+          : null,
+    };
   }
 }
 

@@ -85,15 +85,18 @@ export const orders = pgTable(
     check('orders_currency_check', isOneOf(table.currency, Currency)),
     // The contract promises `amount >= 0`, and responses are not parsed.
     check('orders_total_check', sql`${table.total} >= 0`),
-    // A Customer's own Orders, newest first.
-    index('orders_customer_id_created_at_idx').on(
+    // The listing's keyset walks `id` (UUIDv7, so creation order), so each
+    // filter's index ends in `id`: a page is a short index range scan in
+    // either direction, however deep.
+    // A Customer's own Orders.
+    index('orders_customer_id_id_idx').on(
       table.customerId,
-      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
     ),
     // Staff's queue by status.
-    index('orders_status_created_at_idx').on(
+    index('orders_status_id_idx').on(
       table.status,
-      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
     ),
   ],
 );
