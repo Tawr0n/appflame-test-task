@@ -79,6 +79,7 @@
             }
           }
         },
+        "summary": "List the Catalog",
         "tags": [
           "Catalog"
         ]
@@ -86,6 +87,7 @@
     },
     "/api/v1/orders": {
       "post": {
+        "description": "Prices and Product names come from the Catalog, not the body. The Order starts Pending and belongs to the Customer in the token.",
         "operationId": "OrdersController_place_v1",
         "parameters": [],
         "requestBody": {
@@ -124,7 +126,15 @@
                 "required": [
                   "items"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "example": {
+                  "items": [
+                    {
+                      "productId": "p-espresso",
+                      "quantity": 2
+                    }
+                  ]
+                }
               }
             }
           }
@@ -377,11 +387,13 @@
             }
           }
         },
+        "summary": "Place an Order (Customer)",
         "tags": [
           "Orders"
         ]
       },
       "get": {
+        "description": "A Customer lists only their own Orders; Staff lists every Order and may filter by `customerId`.",
         "operationId": "OrdersController_list_v1",
         "parameters": [
           {
@@ -685,6 +697,7 @@
             }
           }
         },
+        "summary": "List Orders",
         "tags": [
           "Orders"
         ]
@@ -917,6 +930,7 @@
             }
           }
         },
+        "summary": "Read an Order",
         "tags": [
           "Orders"
         ]
@@ -924,6 +938,7 @@
     },
     "/api/v1/orders/{id}/pay": {
       "post": {
+        "description": "Moves a Pending Order to Paid. Only Staff may pay.",
         "operationId": "OrdersController_pay_v1",
         "parameters": [
           {
@@ -1169,6 +1184,7 @@
             }
           }
         },
+        "summary": "Pay a Pending Order (Staff)",
         "tags": [
           "Orders"
         ]
@@ -1176,6 +1192,7 @@
     },
     "/api/v1/orders/{id}/ship": {
       "post": {
+        "description": "Moves a Paid Order to Shipped. Only Staff may ship.",
         "operationId": "OrdersController_ship_v1",
         "parameters": [
           {
@@ -1421,6 +1438,7 @@
             }
           }
         },
+        "summary": "Ship a Paid Order (Staff)",
         "tags": [
           "Orders"
         ]
@@ -1428,6 +1446,7 @@
     },
     "/api/v1/orders/{id}/deliver": {
       "post": {
+        "description": "Moves a Shipped Order to Delivered, which is final. Only Staff may deliver.",
         "operationId": "OrdersController_deliver_v1",
         "parameters": [
           {
@@ -1673,6 +1692,7 @@
             }
           }
         },
+        "summary": "Deliver a Shipped Order (Staff)",
         "tags": [
           "Orders"
         ]
@@ -1680,6 +1700,7 @@
     },
     "/api/v1/orders/{id}/cancel": {
       "post": {
+        "description": "A Customer cancels their own Pending Order; Staff cancels a Pending or Paid one. Cancelled is final.",
         "operationId": "OrdersController_cancel_v1",
         "parameters": [
           {
@@ -1925,6 +1946,7 @@
             }
           }
         },
+        "summary": "Cancel a Pending or Paid Order",
         "tags": [
           "Orders"
         ]
@@ -1933,7 +1955,7 @@
   },
   "info": {
     "title": "Orders service",
-    "description": "",
+    "description": "Customers place Orders from the Catalog; Staff move them through `pending` → `paid` → `shipped` → `delivered`. An Order can be `cancelled` before it ships.\n\nEvery route needs a bearer token: click **Authorize** and paste the token without `Bearer `. Each operation says who may call it.",
     "version": "1",
     "contact": {}
   },

@@ -15,27 +15,31 @@ const placeOrderItemSchema = z.strictObject({
  * `POST /api/v1/orders`: what a Customer asks for. The server sets prices,
  * so an unknown field such as `unitPrice` is rejected, not ignored.
  */
-export const placeOrderBodySchema = z.strictObject({
-  items: z
-    .array(placeOrderItemSchema)
-    .min(OrderLimits.minItems)
-    .max(OrderLimits.maxItems)
-    // The service never merges Order Items: a repeated Product is an
-    // error, reported on the repeat.
-    .superRefine((items, context) => {
-      const seen = new Set<string>();
-      items.forEach(({ productId }, index) => {
-        if (seen.has(productId)) {
-          context.addIssue({
-            code: 'custom',
-            message: 'Duplicate productId: each Product may appear only once',
-            path: [index, 'productId'],
-          });
-        }
-        seen.add(productId);
-      });
-    }),
-});
+export const placeOrderBodySchema = z
+  .strictObject({
+    items: z
+      .array(placeOrderItemSchema)
+      .min(OrderLimits.minItems)
+      .max(OrderLimits.maxItems)
+      // The service never merges Order Items: a repeated Product is an
+      // error, reported on the repeat.
+      .superRefine((items, context) => {
+        const seen = new Set<string>();
+        items.forEach(({ productId }, index) => {
+          if (seen.has(productId)) {
+            context.addIssue({
+              code: 'custom',
+              message: 'Duplicate productId: each Product may appear only once',
+              path: [index, 'productId'],
+            });
+          }
+          seen.add(productId);
+        });
+      }),
+  })
+  // Swagger UI's "Try it out" starts from this; a generated one names a
+  // Product (`"string"`) that the seeded Catalog lacks.
+  .meta({ example: { items: [{ productId: 'p-espresso', quantity: 2 }] } });
 export type PlaceOrderBody = z.infer<typeof placeOrderBodySchema>;
 
 /** The `{id}` path parameter. */

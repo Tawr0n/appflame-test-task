@@ -35,6 +35,13 @@ const HTTP_METHODS = [
 export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('Orders service')
+    .setDescription(
+      [
+        'Customers place Orders from the Catalog; Staff move them through `pending` → `paid` → `shipped` → `delivered`. An Order can be `cancelled` before it ships.',
+        '',
+        'Every route needs a bearer token: click **Authorize** and paste the token without `Bearer `. Each operation says who may call it.',
+      ].join('\n'),
+    )
     // The contract's major version, the same as the `/api/v1` in the path.
     .setVersion('1')
     .addBearerAuth(
