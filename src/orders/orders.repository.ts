@@ -1,10 +1,37 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { type Database, DB } from '../db/db.module.js';
 import { orderItems, orders } from '../db/schema.js';
+import { type CancelledBy, OrderStatus } from './domain/order-status.js';
+import type { TargetStatus } from './domain/transitions.js';
 
 export type OrderItemRow = typeof orderItems.$inferSelect;
-export type OrderRow = typeof orders.$inferSelect & { items: OrderItemRow[] };
+/** An `orders` row on its own, without Order Items, as `RETURNING *` gives it. */
+export type OrderRecord = typeof orders.$inferSelect;
+export type OrderRow = OrderRecord & { items: OrderItemRow[] };
+
+/** The column that records when an Order reached each status. */
+const REACHED_AT = {
+  paid: 'paidAt',
+  shipped: 'shippedAt',
+  delivered: 'deliveredAt',
+  cancelled: 'cancelledAt',
+} as const satisfies Record<TargetStatus, keyof OrderRecord>;
+
+/**
+ * A status change. `from` is the status the caller read; the change
+ * applies only if it still holds. Only a cancel records who cancelled.
+ */
+export type StatusChange =
+  | {
+      from: OrderStatus;
+      to: Exclude<TargetStatus, typeof OrderStatus.Cancelled>;
+    }
+  | {
+      from: OrderStatus;
+      to: typeof OrderStatus.Cancelled;
+      cancelledBy: CancelledBy;
+    };
 
 export type NewOrder = Pick<
   typeof orders.$inferInsert,
@@ -47,6 +74,32 @@ export class OrdersRepository {
 
   async findById(id: string): Promise<OrderRow | undefined> {
     return findOrder(this.db, id);
+  }
+
+  /**
+   * Moves an Order from `change.from` to `change.to` with one conditional
+   * `UPDATE` (compare-and-set, ADR 0004): no transaction, no `FOR UPDATE`.
+   * `undefined` means the Order was no longer in `change.from`, so a
+   * concurrent transition won. Returns the Order row without its Order Items.
+   */
+  async changeStatus(
+    id: string,
+    change: StatusChange,
+  ): Promise<OrderRecord | undefined> {
+    const now = sql`now()`;
+    const [updated] = await this.db
+      .update(orders)
+      .set({
+        status: change.to,
+        [REACHED_AT[change.to]]: now,
+        updatedAt: now,
+        ...(change.to === OrderStatus.Cancelled && {
+          cancelledBy: change.cancelledBy,
+        }),
+      })
+      .where(and(eq(orders.id, id), eq(orders.status, change.from)))
+      .returning();
+    return updated;
   }
 }
 

@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { inject } from 'vitest';
+import type { OrderAction } from '../../src/orders/domain/transitions.js';
 
 /** `POST /api/v1/orders` with a JSON body. */
 export function placeOrder(
@@ -38,4 +39,18 @@ export async function truncateOrders(): Promise<void> {
   } finally {
     await client.end();
   }
+}
+
+/** `POST /api/v1/orders/{id}/{action}`, with no body. */
+export function actOnOrder(
+  app: NestFastifyApplication,
+  authorization: string,
+  id: string,
+  action: OrderAction,
+) {
+  return app.inject({
+    method: 'POST',
+    url: `/api/v1/orders/${id}/${action}`,
+    headers: { authorization },
+  });
 }
