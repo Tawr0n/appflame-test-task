@@ -48,7 +48,29 @@ export async function createApp(
   );
   // Fastify parses `text/plain` out of the box; drop it, so a text body is
   // `415` instead of a string that fails the schema with `422`.
-  app.getHttpAdapter().getInstance().removeContentTypeParser('text/plain');
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.removeContentTypeParser('text/plain');
+
+  // Fastify's JSON parser answers `400` to an empty body. Clients often send
+  // `Content-Type: application/json` on a body-less `POST` such as
+  // `/orders/{id}/pay`, so an empty body means "no body" instead. A route
+  // that needs a body then fails its schema with `422`.
+  const parseJson = fastify.getDefaultJsonParser(
+    fastify.initialConfig.onProtoPoisoning ?? 'error',
+    fastify.initialConfig.onConstructorPoisoning ?? 'ignore',
+  );
+  fastify.removeContentTypeParser('application/json');
+  fastify.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string' },
+    (request, body: string, done) => {
+      if (body === '') {
+        done(null, undefined);
+        return;
+      }
+      void parseJson(request, body, done);
+    },
+  );
 
   // Routes are `/api/v1/...`. The health controller is version-neutral and
   // excluded from the prefix, so it stays at `/health/*`.

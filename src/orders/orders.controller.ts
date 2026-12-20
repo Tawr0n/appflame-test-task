@@ -1,4 +1,5 @@
 import {
+  applyDecorators,
   Body,
   Controller,
   Get,
@@ -28,8 +29,40 @@ import {
 } from './orders.schemas.js';
 import { ApiProblemResponse } from '../openapi/problem-responses.js';
 import { OrdersService } from './orders.service.js';
+import { OrderAction } from './domain/transitions.js';
 
 const ORDERS_PATH = '/api/v1/orders';
+
+/**
+ * The documented responses of a transition endpoint: the `400` and `404`
+ * they all share, and each one's own `200`, `403` and `409` (ADR 0006).
+ */
+function ApiTransition(docs: {
+  ok: string;
+  forbidden: string;
+  conflict: string;
+}): MethodDecorator {
+  return applyDecorators(
+    HttpCode(HttpStatus.OK),
+    ApiProblemResponse(
+      HttpStatus.BAD_REQUEST,
+      'The id is not a UUID.',
+      'ParameterValidationProblem',
+    ),
+    ApiProblemResponse(HttpStatus.FORBIDDEN, docs.forbidden, 'ProblemDetails'),
+    ApiProblemResponse(
+      HttpStatus.NOT_FOUND,
+      "No such Order, or, for a Customer, another Customer's Order.",
+      'ProblemDetails',
+    ),
+    ApiProblemResponse(
+      HttpStatus.CONFLICT,
+      `${docs.conflict} Also sent when another transition changed the status first.`,
+      'ProblemDetails',
+    ),
+    ApiOkResponse({ description: docs.ok, standardSchema: orderSchema }),
+  );
+}
 
 @Controller('orders')
 export class OrdersController {
@@ -122,5 +155,58 @@ export class OrdersController {
     @Param('id', { schema: orderIdSchema }) id: string,
   ): Promise<Order> {
     return this.orders.get(caller, id);
+  }
+
+  @Post(':id/pay')
+  @ApiTransition({
+    ok: 'The Order, now Paid.',
+    forbidden: 'Only Staff pays an Order.',
+    conflict: 'The Order is not Pending.',
+  })
+  async pay(
+    @CurrentUser() caller: AuthUser,
+    @Param('id', { schema: orderIdSchema }) id: string,
+  ): Promise<Order> {
+    return this.orders.transition(caller, id, OrderAction.Pay);
+  }
+
+  @Post(':id/ship')
+  @ApiTransition({
+    ok: 'The Order, now Shipped.',
+    forbidden: 'Only Staff ships an Order.',
+    conflict: 'The Order is not Paid.',
+  })
+  async ship(
+    @CurrentUser() caller: AuthUser,
+    @Param('id', { schema: orderIdSchema }) id: string,
+  ): Promise<Order> {
+    return this.orders.transition(caller, id, OrderAction.Ship);
+  }
+
+  @Post(':id/deliver')
+  @ApiTransition({
+    ok: 'The Order, now Delivered.',
+    forbidden: 'Only Staff delivers an Order.',
+    conflict: 'The Order is not Shipped.',
+  })
+  async deliver(
+    @CurrentUser() caller: AuthUser,
+    @Param('id', { schema: orderIdSchema }) id: string,
+  ): Promise<Order> {
+    return this.orders.transition(caller, id, OrderAction.Deliver);
+  }
+
+  @Post(':id/cancel')
+  @ApiTransition({
+    ok: "The Order, now Cancelled, with `cancelledBy` from the caller's role.",
+    forbidden:
+      'A Customer cancels only a Pending Order; a Paid one only Staff.',
+    conflict: 'The Order is neither Pending nor Paid.',
+  })
+  async cancel(
+    @CurrentUser() caller: AuthUser,
+    @Param('id', { schema: orderIdSchema }) id: string,
+  ): Promise<Order> {
+    return this.orders.transition(caller, id, OrderAction.Cancel);
   }
 }
