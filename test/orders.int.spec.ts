@@ -283,6 +283,24 @@ describe('Orders', () => {
     });
   });
 
+  it('answers 422 Problem Details for an empty JSON body', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { authorization: customer, 'content-type': 'application/json' },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.headers['content-type']).toMatch(
+      /^application\/problem\+json/,
+    );
+    expect(response.json()).toMatchObject({
+      type: 'https://orders.example/problems/unprocessable-entity',
+      status: 422,
+      instance: '/api/v1/orders',
+    });
+  });
+
   it.each([
     ['text/plain', '{"items":[{"productId":"p-espresso","quantity":1}]}'],
     ['application/xml', '<items/>'],
@@ -581,6 +599,19 @@ describe('Orders', () => {
       } finally {
         await blocker.end();
       }
+    });
+
+    it('accepts a JSON content type with an empty body', async () => {
+      const { id } = await placedOrder();
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/v1/orders/${id}/pay`,
+        headers: { authorization: staff, 'content-type': 'application/json' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ id, status: 'paid' });
     });
 
     it('answers 400 naming the parameter when the id is not a UUID', async () => {
