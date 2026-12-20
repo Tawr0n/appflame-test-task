@@ -13,9 +13,10 @@ ADRs under [`docs/adr/`](docs/adr/). The domain terms are in
 - **Docker** with Compose: enough to run the service, and needed by the tests.
 - **Node 26 and pnpm** (the version in `packageManager`, e.g. through
   `corepack enable`): only for the host dev loop, tests and checks.
+- **curl** and **jq**: only for the API examples below.
 
 TypeScript is pinned to `~6.0.3` because typescript-eslint, which runs the
-type-aware lint rules, does not support TypeScript 7 yet.
+type-aware lint rules, supports only TypeScript below 6.1.0.
 
 ## Run with Compose
 
@@ -26,14 +27,15 @@ docker compose up
 This builds the image, starts Postgres, writes a `dev-` key pair, applies the
 migrations, seeds the Catalog and starts the app:
 
-- API: <http://127.0.0.1:3000/api/v1>
+- API base path: `http://127.0.0.1:3000/api/v1`
 - Swagger UI: <http://127.0.0.1:3000/api/docs>
 - Health: <http://127.0.0.1:3000/health/ready>
 - Postgres: `127.0.0.1:5432` (user, password and database `orders`)
 
 Both ports are bound to `127.0.0.1` only. To pick other ports, for example
 to run several git worktrees side by side, copy `.env.example` to `.env` and
-change `APP_PORT` and `DB_PORT`. Compose reads them from there.
+change `APP_PORT` and `DB_PORT`. Compose reads them from there. The URLs in
+this README use the default port 3000; replace it with your `APP_PORT`.
 
 ## Host dev loop
 
@@ -64,8 +66,8 @@ docker compose run --rm keys token --role customer --sub c-1
 docker compose run --rm keys token --role staff --sub s-1
 ```
 
-`--role` is `customer` or `staff`; `--sub` is the user id the token speaks
-for. Tokens live 1 hour. In the host dev loop, use
+`--role` is `customer` or `staff`; `--sub` is the monolith user id the token
+speaks for. Tokens live 1 hour. In the host dev loop, use
 `pnpm token:dev --role customer --sub c-1` instead.
 
 These keys and tokens are accepted only because `AUTH_DEV_KEYS=true`: it lets
@@ -125,7 +127,7 @@ pnpm format:check
 pnpm openapi:check
 ```
 
-CI runs these too, plus `pnpm exec tsc --noEmit`. `openapi:check` fails when
+CI runs all of these, plus `pnpm exec tsc --noEmit` and `pnpm build`. `openapi:check` fails when
 the committed `openapi.json` no longer matches the code; `pnpm openapi:export`
 rewrites it.
 
