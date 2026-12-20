@@ -11,8 +11,10 @@ ADRs under [`docs/adr/`](docs/adr/). The domain terms are in
 ## Requirements
 
 - **Docker** with Compose: enough to run the service, and needed by the tests.
-- **Node 26 and pnpm** (the version in `packageManager`, e.g. through
-  `corepack enable`): only for the host dev loop, tests and checks.
+- **Node 26 and pnpm** (the version in `packageManager`): only for the host
+  dev loop, tests and checks. Node no longer ships corepack since Node 25, so
+  install it first: `npm install --global corepack@latest`, then
+  `corepack enable`.
 - **curl** and **jq**: only for the API examples below.
 
 TypeScript is pinned to `~6.0.3` because typescript-eslint, which runs the
@@ -44,7 +46,7 @@ Run the app on the host with watch mode, against Postgres in Docker:
 ```bash
 cp .env.example .env
 pnpm install
-docker compose up -d postgres
+docker compose up -d --wait postgres
 pnpm build
 pnpm db:setup
 pnpm keys:dev
@@ -52,9 +54,10 @@ pnpm start:dev
 ```
 
 `pnpm build` comes first because `db:setup` runs the compiled script from
-`dist/`. `pnpm keys:dev` writes a `dev-` key pair into `keys/` for
-`pnpm token:dev`. If you changed `DB_PORT`, change the port in `DATABASE_URL`
-too.
+`dist/`. `--wait` returns only once Postgres is healthy, so `db:setup` does
+not race its first start. `pnpm keys:dev` writes a `dev-` key pair into
+`keys/` for `pnpm token:dev`. If you changed `DB_PORT`, change the port in
+`DATABASE_URL` too.
 
 ## Getting a token
 
