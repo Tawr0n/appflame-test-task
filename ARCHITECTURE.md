@@ -34,7 +34,7 @@ flowchart LR
 ## React SPA
 
 - Той самий origin, тому CORS не потрібен; JWT ніколи не потрапляє в браузер; про CSRF див. розділ «PHP-моноліт».
-- Типізований клієнт генерується із закоміченого `openapi.json` (OpenAPI 3.0, [ADR 0007](docs/adr/0007-zod-with-nest-standard-schema-validation.md)), який CI перевіряє на drift. Наприклад, `openapi-typescript` + `openapi-fetch`; нічого з цього не збудовано.
+- Типізований клієнт генерується із закоміченого `openapi.json` (OpenAPI 3.0, [ADR 0007](docs/adr/0007-zod-with-nest-standard-schema-validation.md)), який CI перевіряє на drift. Робочий приклад із `openapi-typescript` + `openapi-fetch`, nginx і PHP-заглушкою лежить у [`demo/`](demo/README.md).
 - `422` у форматі RFC 9457 з JSON Pointers лягає на поля форми, а cursor — на нескінченний список (наприклад, TanStack Query `useInfiniteQuery`).
 - Версіонування: `/v1` у шляху, additive changes версію не підвищують. Тому об'єкти відповідей у `openapi.json` відкриті ([ADR 0009](docs/adr/0009-open-response-objects-closed-request-bodies.md)), а клієнт ігнорує невідомі поля.
 - _Лише описано, перше розширення:_ idempotency key на кожне надсилання «place order».

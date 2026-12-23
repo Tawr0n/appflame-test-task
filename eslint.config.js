@@ -6,7 +6,15 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   {
-    ignores: ['dist/', 'coverage/', 'drizzle/', '.agents/', '.claude/'],
+    ignores: [
+      'dist/',
+      'coverage/',
+      'drizzle/',
+      '.agents/',
+      '.claude/',
+      // A package of its own, with its own linter.
+      'demo/',
+    ],
   },
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,

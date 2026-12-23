@@ -5,3 +5,4 @@ dist
 .agents
 .claude
 openapi.json
+demo/web/src/api/schema.d.ts

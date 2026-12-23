@@ -1,0 +1,9 @@
+{
+  "name": "appflame-test-task/demo-monolith",
+  "description": "A stand-in for the PHP monolith: a session and an identity token",
+  "type": "project",
+  "require": {
+    "php": ">=8.4",
+    "web-token/jwt-library": "^4.3"
+  }
+}

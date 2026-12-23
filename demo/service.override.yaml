@@ -1,0 +1,10 @@
+# Changes to ../compose.yaml for the demo. No published ports: the service is
+# reachable only through nginx, and `docker compose up` can run alongside.
+services:
+  postgres:
+    ports: !reset []
+  app:
+    ports: !reset []
+    environment:
+      AUTH_ISSUER: https://monolith.example
+      AUTH_AUDIENCE: orders
