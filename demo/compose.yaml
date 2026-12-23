@@ -1,0 +1,41 @@
+# The Orders service behind the edge ARCHITECTURE.md describes, from the
+# repository root:
+#   docker compose -f demo/compose.yaml up --build
+# Its own project name keeps its containers and data apart from the ones
+# `docker compose up` creates.
+name: orders-demo
+
+include:
+  - path:
+      - ../compose.yaml
+      - ./service.override.yaml
+
+services:
+  # The PHP monolith's stand-in: sessions and identity tokens.
+  monolith:
+    build: ./monolith
+    # The private key is readable by its owner only: `node`, uid 1000.
+    user: '1000:1000'
+    environment:
+      PRIVATE_KEY_FILE: /keys/private.jwk.json
+      # The same values as in service.override.yaml.
+      AUTH_ISSUER: https://monolith.example
+      AUTH_AUDIENCE: orders
+    volumes:
+      - dev-keys:/keys:ro
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+
+  # The edge, and the built SPA.
+  nginx:
+    build:
+      context: ..
+      dockerfile: demo/nginx/Dockerfile
+    ports:
+      - '127.0.0.1:${DEMO_PORT:-8080}:80'
+    depends_on:
+      app:
+        condition: service_healthy
+      monolith:
+        condition: service_started

@@ -39,6 +39,9 @@ to run several git worktrees side by side, copy `.env.example` to `.env` and
 change `APP_PORT` and `DB_PORT`. Compose reads them from there. The URLs in
 this README use the default port 3000; replace it with your `APP_PORT`.
 
+To see the service behind nginx with a React SPA and a PHP stand-in for the
+monolith, run the [demo](demo/README.md) (in Ukrainian).
+
 ## Host dev loop
 
 Run the app on the host with watch mode, against Postgres in Docker:
